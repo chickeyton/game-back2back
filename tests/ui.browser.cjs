@@ -306,9 +306,11 @@ test('Start game runs on a fresh profile without Array.findLast and responds to 
     delete Array.prototype.findLast;
   });
   await click('play');
-  await p.keyboard.down('d');
-  await p.waitForFunction(() => run.t > 1 && hero().x > 32 && run.wave > 0, null, {polling:50});
-  await p.keyboard.up('d');
+  // Walk away from Lin so the introduction cannot pause the clock.
+  const startX=await p.evaluate(()=>hero().x);
+  await p.keyboard.down('a');
+  await p.waitForFunction(x => run.t > 1 && hero().x < x-1 && run.wave > 0, startX, {polling:50});
+  await p.keyboard.up('a');
   assert.notEqual(await p.locator('#clock').innerText(),'00:00');
   assert.ok(await p.evaluate(() => valid(profile)));
 });
@@ -817,6 +819,51 @@ test('rescues pause combat, show the in-game sprite and introduction, and accept
   }
   await p.reload();await p.waitForSelector('#logo');
   assert.deepEqual(await p.evaluate(()=>Object.keys(profile.roster)),['joe','lin','sana','tess']);
+});
+
+test('all twelve introductions fit short screens without scrolling the sprite or OK button away',async t=>{
+  const {p}=await session(t);
+  for(const [width,height] of [[568,320],[667,375],[320,568],[1280,720]]){
+    await p.setViewportSize({width,height});
+    const clipped=await p.evaluate(()=>{
+      const clipped=[];
+      for(const id of Object.keys(rescuePosts)){
+        showRescue(id);
+        if(modal.scrollHeight>modal.clientHeight || modal.scrollWidth>modal.clientWidth)
+          clipped.push(id);
+        modal.close();
+      }
+      return clipped;
+    });
+    assert.deepEqual(clipped,[],width+'x'+height);
+  }
+});
+
+test('a last-tick rescue pauses before victory and both rewards persist once after reload',async t=>{
+  const {p,click}=await session(t);
+  const bagSize=await p.evaluate(()=>{
+    profile=newProfile();
+    profile.settings.muted=true;
+    deploy();stopFrames();
+    run.bossPhase=true;
+    run.lootUntil=run.t+1/60;
+    const {x,y}=run.rescue;
+    Object.assign(hero(),{x:x-0.81,y});
+    run.drops=[{x,y,type:'gear',key:'bat',final:true}];
+    keys.add('KeyD');
+    const before=profile.bag.length;
+    stepGame(1/60);
+    return before;
+  });
+  await p.locator('[data-act=rescueOK]').waitFor();
+  assert.deepEqual(await p.evaluate(()=>[page,run.rescued,run.loot,profile.clears[0]]),['rescue',['lin'],['bat'],0]);
+  await p.keyboard.press('Enter');
+  assert.equal(await p.locator('#outcomeTitle').textContent(),'Mission completed');
+  assert.equal(await p.locator('dialog[open]').count(),0);
+  await click('acknowledge');
+  await p.reload();await p.waitForSelector('#logo');
+  assert.deepEqual(await p.evaluate(()=>[Object.keys(profile.roster),profile.bag.length,profile.clears[0],profile.run]),
+    [['joe','lin'],bagSize+1,1,null]);
 });
 
 test('both durations reach the boss and all-squad death takes priority during pickup',async t=>{

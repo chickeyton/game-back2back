@@ -45,6 +45,21 @@ test('the old 5× schedule is the new baseline at all three densities',()=>{
   `);
 });
 
+test('missing density cannot silently disable timed enemy waves after import',()=>{
+  game(`
+    const current=newProfile();
+    delete current.density;
+    assert.throws(()=>restoreProfile(current));
+    const legacy=newProfile();
+    delete legacy.minutes;
+    delete legacy.density;
+    profile=restoreProfile(legacy);
+    assert.equal(profile.density,1);
+    deploy();waves();
+    assert.equal(run.enemies.length,1);
+  `);
+});
+
 test('time and density persist, older settings migrate and bad options fail',()=>{
   game(`
     profile.minutes=10; profile.density=2;

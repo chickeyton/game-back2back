@@ -658,9 +658,9 @@ function stepGame(dt) {
   if (Math.floor(run.t / 30) > Math.floor(previous / 30)) dropSupplies();
   waves();
   stepDistrict();
-  collect();
   if (run.groups) stepTeams(dt);
   else {
+    collect();
     for (const m of run.members) volley(m, dt);
     advanceShots(dt);
     stepTurrets(dt);
@@ -669,7 +669,7 @@ function stepGame(dt) {
     resolveIncoming();
   }
   const lost = run.groups ? !liveUnits().length : run.hp<=0;
-  if (!lost) stepMission(dt);
+  if (!lost && stepMission()) return; // A rescue dialog owns the next transition.
   if (lost || run.won) {
     finish(lost ? 'defeat' : 'win');
     return;
@@ -934,7 +934,7 @@ function say(msg, duration = 2.4) {
   run.hint = msg;
   run.hintUntil = run.t + duration;
 }
-function createSquad(squad) {
+function createSquad(squad, origin = center) {
   const info = summary(squad);
   return {
     heading: 0,
@@ -950,8 +950,8 @@ function createSquad(squad) {
     members: squad.map((p) => ({
       ...p,
       offset: { x: p.x, y: p.y },
-      x: 32 + p.x,
-      y: 32 + p.y,
+      x: origin.x + p.x,
+      y: origin.y + p.y,
       timers: [0, 0],
       shots: [0, 0],
       records: [emptyRecord(), emptyRecord()],
@@ -983,7 +983,7 @@ function deploy() {
     density: profile.density,
     wave: 0,
     survival:true, limit:profile.minutes*60, bossPhase:false, lootUntil:null,
-    ...(usesTeamDeployment() ? deployTeams() : createSquad(team())),
+    ...(usesTeamDeployment() ? deployTeams() : createSquad(team(),storyPoints(profile.map,'S')[0])),
     enemies: [],
     bullets: [],
     drops: [],

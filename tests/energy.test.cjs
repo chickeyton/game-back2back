@@ -44,6 +44,7 @@ test('the wave passes through multiple foes, cancels attacks and remembers the f
     profile.supplies.cells=5;
     random=()=>0.5;
     deploy();
+    Object.assign(hero(),center);
     walls.fill(0);
     run.buffs[1]=3;
     const a=spawn('ox',{x:34,y:32}), b=spawn('quill',{x:37,y:32},true);

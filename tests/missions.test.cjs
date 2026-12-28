@@ -47,6 +47,23 @@ test('all eight mazes connect the start, gear and twelve rescue posts',()=>{
   `);
 });
 
+test('a full single squad starts on the map spawn with room for every follower',()=>{
+  game(`
+    profile=newProfile(true);
+    profile.settings.muted=true;
+    const [alpha,bravo,charlie]=profile.defensePlan;
+    alpha.ids=Object.keys(people).slice(0,7);
+    bravo.ids=[];charlie.ids=[];
+    for(const i of chapters) for(let turn=0;turn<6;turn++){
+      alpha.angles=alpha.ids.slice(1).map((_,slot)=>slot*Math.PI/3+turn*Math.PI/18);
+      start(i);
+      assert.equal(distance(hero(),storyPoints(i,'S')[0]),0);
+      assert.equal(run.members.length,7);
+      for(const f of run.members) assert.ok(!blocked(f.x,f.y,0.3),maps[i].name+' '+f.id);
+    }
+  `);
+});
+
 test('only a controlled member rescues, one at a time, after every assigned guard falls',()=>{
   game(`
     let announced=[];
@@ -117,6 +134,59 @@ test('guards stay near the survivor and return to their posts after contact',()=
         for(const g of guards)assert.ok(distance(g,g.post)<0.1,id);
         enlist([id]);
       }
+    }
+  `);
+});
+
+test('solo and multi-squad movement can reach gear on the final pickup tick',()=>{
+  game(`
+    let outcome;
+    finish=result=>{outcome=result};
+    for(const multi of [false,true]) {
+      if(multi) {
+        profile.roster.moss=recruit('moss');
+        profile.defensePlan[1].ids=['moss'];
+      }
+      start(0);
+      run.bossPhase=true;
+      run.lootUntil=run.t+1/60;
+      const gear={x:hero().x+0.81,y:hero().y,type:'gear',key:'bat'};
+      run.drops=[gear];
+      assert.ok(!canCollect(controlled(),gear,0.8));
+      keys.add('KeyD');
+      stepGame(1/60);
+      keys.clear();
+      assert.ok(canCollect(controlled(),gear,0.8));
+      assert.deepEqual(run.loot,['bat']);
+      assert.equal(outcome,'win');
+      outcome=null;
+    }
+  `);
+});
+
+test('a lethal hit on the last pickup tick takes priority over rescue and victory',()=>{
+  game(`
+    let outcome;
+    finish=result=>{outcome=result};
+    for(const multi of [false,true]) {
+      if(multi) {
+        profile.roster.moss=recruit('moss');
+        profile.defensePlan[1].ids=['moss'];
+      }
+      start(0);
+      run.bossPhase=true;
+      run.lootUntil=run.t+1/60;
+      Object.assign(hero(),{x:run.rescue.x,y:run.rescue.y});
+      for(const g of run.groups ? liveUnits() : [run]){
+        g.hp=1;
+        const {x,y}=g.members[0];
+        run.bullets.push({x,y,life:1,angle:0,source:'moth'});
+      }
+      stepGame(1/60);
+      assert.equal(outcome,'defeat');
+      assert.ok(!crew('lin') && !run.won);
+      assert.equal(run.bullets.length,0);
+      outcome=null;
     }
   `);
 });

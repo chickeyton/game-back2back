@@ -815,7 +815,7 @@ function valid(p,legacyXP = false) {
       Array.isArray(p.survivalBest) || !Object.entries(p.survivalBest).every(([density,times]) =>
         enemyLimits.has(Number(density)) && checkList(times,size)))) ||
     (p.run && (!validCargo(p.run) || (p.run.survival ?? false) !== (p.mode === 'survival'))) ||
-    (p.density !== undefined && !enemyLimits.has(p.density)) ||
+    !enemyLimits.has(p.density) ||
     (p.defenses !== undefined && (!checkList(p.defenses, 2) || !p.defenses.every(countValue))) ||
     !p.roster?.joe ||
     (p.defensePlan != null && !validPlan(p)) ||
@@ -868,7 +868,7 @@ function valid(p,legacyXP = false) {
     if (!validTurrets(r,deployed,p.roster) || !validMission(r,p.map)) return false;
     if (
       !(r.max > 0) ||
-      (r.density !== undefined && !enemyLimits.has(r.density)) ||
+      !enemyLimits.has(r.density) ||
       !Number.isFinite(r.t) ||
       !Array.isArray(r.members) ||
       r.members.length !== deployed.length ||

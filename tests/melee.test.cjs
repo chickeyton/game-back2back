@@ -248,6 +248,7 @@ test('a heavy blunt swing reaches 2.2 tiles, pushes 2 and respects the flash pre
 test('Brick adds half a tile, walls stop shoves and elite and boss targets resist both effects', () => {
   arena(`
     start(['brick']);
+    Object.assign(hero(),center);
     random = () => 0;
     const a = ox();
     strike(a,'hammer');
@@ -273,15 +274,16 @@ test('laser sabre outdamages physical melee without innate knockback or stun', (
   arena(`
     start(['unit6']);
     const e = Object.assign(ox(),{hp:500,max:500});
+    const startX=e.x;
     strike(e,'sabre');
     assert.equal(e.max - e.hp, 182);
     assert.ok(e.max - e.hp > weaponStats(crew('slag'),'hammer').damage);
     assert.ok(e.max - e.hp > weaponStats(crew('unit6'),'bat').damage);
-    assert.equal(e.x, 33);
+    assert.equal(e.x, startX);
     assert.equal(e.state, 'walk');
     crew('unit6').tech = {key:'sabre',index:5};
     strike(e,'sabre');
-    assert.equal(e.x, 33.5);
+    assert.equal(e.x, startX+0.5);
   `);
 });
 

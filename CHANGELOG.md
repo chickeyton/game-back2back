@@ -1,5 +1,12 @@
 # Back to Back
 
+## Unreleased
+
+- Fixed a Glass Gardens deployment that could place a follower inside a wall.
+- Gear and rescues reached on the final pickup frame now count. A last-second rescue shows the survivor's introduction before the victory screen.
+- Kept the rescue dialog and OK button visible on short screens.
+- Fixed save validation so a missing enemy density cannot silently disable waves. Older saves with no density setting still default to 1×.
+
 ## v0.1.0 · 28 December 2026
 
 - Replaced Story, training and bus defense with timed Survival on eight maps.

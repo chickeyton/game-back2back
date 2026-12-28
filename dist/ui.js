@@ -180,6 +180,10 @@ function showRescue(id) {
 function acknowledgeRescue() {
   if (page!=='rescue') return;
   modal.removeAttribute('aria-labelledby');
+  if (run.won) {
+    modal.close();
+    return finish('win');
+  }
   nextRescue();
   say(run.rescue ? 'Another survivor is waiting in this district' : 'All survivors in this district are safe',3);
   resume();

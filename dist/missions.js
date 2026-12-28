@@ -341,11 +341,8 @@ function missionProgress() {
   return 'Survival · Wave '+Math.max(1,run.wave);
 }
 function stepMission() {
-  if (run.lootUntil && run.t+1e-8>=run.lootUntil) {
-    run.won=true;
-    return;
-  }
-  if (!run.rescue || guardsRemaining() || !canCollect(controlled(),run.rescue,0.8)) return;
+  if (run.lootUntil && run.t+1e-8>=run.lootUntil) run.won=true;
+  if (!run.rescue || guardsRemaining() || !canCollect(controlled(),run.rescue,0.8)) return false;
   const {id}=run.rescue;
   enlist([id]);
   run.rescued.push(id);
@@ -353,4 +350,5 @@ function stepMission() {
   // The recruit is permanent on contact. Only Depot state is journaled.
   save();
   showRescue(id);
+  return true;
 }

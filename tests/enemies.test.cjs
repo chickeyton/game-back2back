@@ -50,6 +50,7 @@ test('Ironback blocks frontal rounds, exposes its rear and loses the plate to bl
 
 test('Blister fuse persists, respects walls, and a shotgun can move the explosion out of range',()=>{
   fight(`
+    Object.assign(hero(),center);
     add('blister',33.5);
     enemiesStep(1/60);
     assert.equal(run.enemies[0].state,'fuse');

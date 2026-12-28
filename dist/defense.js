@@ -106,6 +106,8 @@ function stepTeams(dt) {
   // to the first squad's weapons and incoming damage on this very tick.
   const inputs=living.map(g=>g===activeUnit() ? movementInput() : pilotInput(g));
   living.forEach((g,i)=>withUnit(g,()=>stepSquad(dt,inputs[i])));
+  // Test contact at the new positions, including the final tick before extraction.
+  collect();
   living.forEach((g,i)=>{
     if (g!==activeUnit() && !(g.autoReady>g.t)) withUnit(g,()=>autoCast(living,inputs[i]));
   });
