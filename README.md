@@ -1,0 +1,77 @@
+# Back to Back
+
+**A single-player, top-down squad survival game for desktop browsers.** Build a formation, steer your squad through a ruined city, and let your survivors cover each other with automatic attacks.
+
+CIVIC opened a passage to another world for eleven seconds. Three years later, Joe is still living alone in a bus depot with a hunting rifle and a yellow bus that occasionally starts. One night the radio crackles.
+
+> **Unknown** — Is anybody still out there?
+>
+> **Joe** — Depends. Are you human?
+>
+> **Unknown** — Mostly.
+>
+> **Joe** — …Good enough. Where are you?
+
+Read the [full story](story.md) for the origins of the Overlap and the nine campaign chapters. It includes spoilers.
+
+## Run locally
+
+Download the [ZIP](https://github.com/chickeyton/game-back2back/archive/refs/heads/main.zip) and extract it, or clone the repository. Open a terminal in the folder containing this README. With Python 3 installed, run
+
+```sh
+python -m http.server 8000 --bind 127.0.0.1 --directory dist
+```
+
+On Windows you can use `py` in place of `python`. On macOS or Linux, try `python3`.
+
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) and press **Ctrl+C** in the terminal when you're finished. The game runs directly from `dist/`. There is no build or package installation step.
+
+## How to play
+
+Choose **New Game** to start with Joe. For a quick look at the whole game, choose **New Game (All Unlocked)**. It starts with 13 fully equipped survivors in three editable squads and every map open. Export an existing campaign before replacing it.
+
+1. In **Depot → Squad**, choose a leader and drag followers around the formation ring. The leader fires forward. Followers fire outward. Turn by moving, then stop to hold your facing.
+2. In **Maps**, pick a Story mission or try endless **Survival**. Select **Deploy**. Both weapon slots attack automatically when they have a target.
+3. All squads deploy together. Other squads follow you or guard the Survivor Bus when it's a mission objective. Each squad has its own HP. Everyone draws from the same supplies.
+
+| Control | Action |
+| --- | --- |
+| WASD or arrow keys | Move the controlled squad |
+| <kbd>,</kbd> / <kbd>.</kbd> or click a squad or its label | Switch squads |
+| 1 / 2 / 3 / 4 | Toggle hold fire for ammo, explosives, fuel or energy cells |
+| U / I / O | Rush / Frost / Sentry |
+| J / K / L | Mend / Barrier / Shockwave |
+| Esc | Pause |
+
+Spells unlock individually at level 10. See **Field Manual** in the main menu for details.
+
+**Saving.** Progress stays in your browser. Finish the fight or pause and choose **Return with loot** to keep rewards. Reloading abandons the current fight. Use **Export Save** and **Import Save** to move a campaign between browsers or server addresses.
+
+## Ten design principles
+
+1. **Reward teamwork.** A second survivor hitting the same enemy earns a damage bonus.
+2. **Make positioning matter.** A shield bearer can intercept a charge meant for a teammate.
+3. **Keep movement simple.** Players steer and choose when to cast. Survivors handle aiming and firing.
+4. **Give every leader a reason to lead.** Changing the leader changes the squad's tactics.
+5. **Give weapons distinct jobs.** A shotgun clears a crowd. A rifle rewards a clear lane.
+6. **Put a price on power.** Stronger weapons spend more supplies. Keep useful free options.
+7. **Make larger squads a trade-off.** More survivors cover more angles but turn more slowly.
+8. **Keep the battlefield readable.** Show firing sectors in the editor and leave room to see threats in combat.
+9. **Give each map a decision.** Crossing a flooded bed can save distance but cost an escape route.
+10. **Respect the player's time.** A defeat keeps earned XP and gear. A retry should invite a new plan.
+
+## Develop your own version with an AI agent
+
+Fork or download the game and open the repository folder in your coding agent. Start with one small change. For example,
+
+> Read [dev_context.txt](dev_context.txt). Give the pump shotgun one extra tile of range. Show me where the value comes from, update the relevant test, and verify the change in the Depot and in a fight. Leave other weapons alone.
+
+This repository is shared for playing, learning and making your own forks. Pull requests aren't expected.
+
+## License and credits
+
+The project is available under the [MIT License](LICENSE). Keep the license and copyright notice with redistributed copies.
+
+The two background illustrations were generated with OpenAI image tools. The sprites, terrain and interface use project-local drawing code. The game includes eight short WAV effects and no music tracks.
+
+The bundled fonts retain their **SIL Open Font License 1.1** terms. Keep the notices for [Space Grotesk](dist/body-license.txt) and [Jersey 10](dist/jersey-license.txt) with the fonts.

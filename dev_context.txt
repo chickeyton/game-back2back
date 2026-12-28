@@ -1,0 +1,74 @@
+BACK TO BACK — AI DEVELOPMENT HANDOFF
+
+Start here
+Read README.md for the controls and design principles. story.md contains the
+campaign narrative and spoilers. The playable rules live in dist/. It contains
+the editable source. There is no bundler, framework, backend or build step.
+
+Serve the game from the repository root
+  python -m http.server 8000 --bind 127.0.0.1 --directory dist
+  http://127.0.0.1:8000/
+
+Keep the same browser origin when testing a saved campaign. Use a fresh browser
+profile for destructive tests. Never replace a player's campaign to test a change.
+
+Where to edit
+  dist/index.html, boot.js    Entry point and ordered classic scripts. They share
+                              global bindings. Keep boot order and test loaders in sync.
+  dist/data.js                Items, survivors, spells, maps, stats, supplies,
+                              newProfile(), validation, save migration and storage.
+  dist/missions.js            Maze layouts, terrain, hazards and Story objectives.
+  dist/combat.js              deploy(), stepGame(), attacks, damage, spells, rewards.
+  dist/defense.js             Multi-squad deployment, switching and shared battle state.
+  dist/autopilot.js           Following, guarding the bus, dodging and casting.
+  dist/depot.js, squads.js    Equipment, shop, maps, squad roster and formation editor.
+  dist/ui.js, command.js      Menus, input, squad controls and clickable labels.
+  dist/world.js               Canvas rendering, camera and combat HUD.
+  dist/sprites.js, terrain-art.js    Pixel sprites and environment drawing.
+  dist/game.css, defense.css  Layout, styling and responsive rules.
+
+Rules worth preserving
+  - A profile has up to three squads. defensePlan is the shared roster for both
+    modes. The first ID in each occupied slot is its leader. Never assign a
+    survivor twice. The Depot selection controls who starts in command.
+  - Normal New Game starts with Joe. Only newProfile(true) grants the equipped
+    showcase roster. Never auto-equip a saved campaign or replace a dry weapon.
+  - Test both the single-squad run and run.groups. Multiple squads do not imply
+    bus defense. Check run.beacon for the bus and run.survival for endless waves.
+    Use controlled() for the current squad. withUnit() temporarily changes run
+    for one squad, then restores the world. Keep those callbacks synchronous.
+  - Individual hitboxes and Defense feed each squad's HP pool. Supplies are
+    shared across squads. Each squad splits its own kill XP among its members.
+    Keep off-screen simulation active. Rendering must not advance combat.
+  - Map indices and gear IDs are stored in saves. chapters controls story order.
+    Preserve old IDs and test restoreProfile() when changing data. depotSave()
+    omits active fights. Continue returns to the Depot.
+  - Edit the source of a stat first. Check Depot previews, AI decisions, HUD
+    text and the Field Manual for matching behavior. boot.js forwards its URL
+    query to scripts. Refresh the relevant index.html cache keys for releases.
+
+Verify a change
+  Node.js 24 was used for testing. Run the gameplay tests from the repo root.
+    node --test tests/*.test.cjs
+
+  For one suite, for example
+    node --test tests/squad-defense.test.cjs
+
+  Optional browser checks require Playwright and Chromium. With Node and npm
+  installed, run these from the repo root.
+    npm install --no-save --no-package-lock playwright
+    npx playwright install chromium
+    node --test tests/ui.browser.cjs
+
+  The browser suite uses an isolated profile and defaults to dist/index.html.
+  Set GAME_URL to the local server URL to test over HTTP. CHROME_PATH can point
+  to an existing Chrome executable. tests/playthrough.cjs runs scripted campaigns.
+
+  For combat changes, try a solo start, a bus mission and Survival. For UI
+  changes, check a narrow viewport and a desktop viewport. Report what passed
+  and what you could not test. Keep changes local unless asked to publish.
+
+Distribution
+  This is a download-and-fork project. No pull request workflow is required.
+  Preserve LICENSE and both font notices. Record the source and license of new
+  assets. Keep private saves, credentials and machine-specific paths out of Git.

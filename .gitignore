@@ -1,0 +1,9 @@
+node_modules/
+test-results/
+playwright-report/
+Back-to-Back*.json
+Gun-Survivor*.json
+.env
+.env.*
+.DS_Store
+Thumbs.db

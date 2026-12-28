@@ -1,0 +1,57 @@
+/* The story HUD keeps every squad selectable, even outside the camera. */
+#squadDock {
+  position:absolute;
+  right:min(2vw,3.55dvh);
+  bottom:min(1.68vw,3dvh);
+  display:flex;
+  flex-direction:column;
+  gap:.28em;
+  width:min(16.5vw,29.33dvh);
+  font-size:clamp(10px,min(1.46vw,2.6dvh),27px);
+  pointer-events:auto;
+}
+#squadDock .switchRow { display:flex; gap:.25em; align-items:center; background:#101327ee; padding:.14em .22em .14em .52em }
+#squadDock .switchRow strong { flex:1; font-weight:normal; text-transform:uppercase; letter-spacing:.06em }
+#squadDock .switchRow button { padding:.05em .55em; font-size:1.15em }
+.hudBottom:has(#squadDock) #buffs { grid-area:2/1; justify-self:start; text-align:left }
+.hudBottom:has(#squadDock) #hint { max-width:57% }
+#squadDock button {
+  color:var(--team,#ece9d5);
+  background:#101327ef;
+  border:1px solid #56586a;
+  font:inherit;
+  padding:.32em .48em;
+  min-width:0;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+}
+#squadDock button[data-act^="control"] {
+  display:grid;
+  flex:1;
+  grid-template-columns:1fr auto;
+  gap:.22em;
+  text-align:left;
+}
+#squadDock b { font-weight:normal; color:#fff6e1 }
+#squadDock i { display:block; grid-column:1/-1; height:.32em; background:#633547 }
+#squadDock em { display:block; height:100%; background:var(--team) }
+#squadDock [aria-pressed=true] { border-color:var(--team); box-shadow:inset 0 0 0 1px var(--team); background:#222e41 }
+#squadDock [aria-pressed=false]:enabled { opacity:.72 }
+#squadDock button:enabled:hover { background:#354156 }
+#squadDock button:disabled { opacity:.55 }
+#busStatus { color:var(--mint); white-space:nowrap }
+#busStatus.danger { color:#ff805f }
+#objective.busGoals { flex-direction:column; gap:.15em; align-items:start; text-align:left; font-size:min(1em,1.83vw,3.24dvh) }
+@media(max-aspect-ratio:6/5) {
+  #squadDock { width:30%; font-size:clamp(11px,2.45vw,20px) }
+  #squadDock .switchRow button { padding:.1em .4em }
+  .hudBottom:has(#squadDock) { grid-template-columns:65% 35% }
+  #squadDock ~ #hpbox { grid-area:4/1 }
+  #objective.busGoals { grid-area:3/1; font-size:.92em }
+  .hudBottom:has(#squadDock) #hint { grid-area:1/1; max-width:100% }
+}
+
+
+.xpRow {display:grid;grid-template-columns:1fr 1fr auto;gap:.65em;align-items:center;padding:.65em 0;border-bottom:1px solid #45455c}
+.xpRow span:last-child {color:var(--mint);text-align:right}
