@@ -15,8 +15,8 @@ function game(source) {
     function updateMagicHUD() {}
     profile.settings.muted=true;
     profile.map=0;
-    for (const id of ['lin','ash']) profile.roster[id]=recruit(id,10);
-    writeFormation(profile.defensePlan[0],[{id:'lin',x:0,y:0},{id:'ash',...ringOffset(0)}]);
+    for (const id of ['unit6','relay']) profile.roster[id]=recruit(id,10);
+    writeFormation(profile.defensePlan[0],[{id:'unit6',x:0,y:0},{id:'relay',...ringOffset(0)}]);
     deploy();
     walls.fill(0);
     activeMagic=squadMagic(run.members);
@@ -29,9 +29,9 @@ function game(source) {
   `,context);
 }
 
-test('only unlocked and equipped mechanics provide slots and cooldown reduction',()=>{
+test('only unlocked and equipped robots provide slots and cooldown reduction',()=>{
   game(`
-    crew('ash').lv=9;
+    crew('relay').lv=9;
     castAt(28);
     assert.equal(run.magicReady.turret,10);
     const old=clone(profile);
@@ -39,18 +39,18 @@ test('only unlocked and equipped mechanics provide slots and cooldown reduction'
     assert.equal(restoreProfile(old).run.magicReady.turret,old.run.t+10);
     castAt(29);
     assert.deepEqual(run.turrets.map(t=>t.x),[28,29]);
-    crew('ash').lv=10;
-    crew('ash').magic='frost';
+    crew('relay').lv=10;
+    crew('relay').magic='frost';
     castAt(30);
     assert.deepEqual(run.turrets.map(t=>t.x),[29,30]);
-    crew('ash').magic='turret';
+    crew('relay').magic='turret';
     castAt(31);
     assert.equal(magicRemaining('turret'),5);
     assert.deepEqual(run.turrets.map(t=>t.x),[29,30,31]);
     castMagic(0);
     assert.deepEqual(run.turrets.map(t=>t.x),[29,30,31]);
     const bad=clone(profile);
-    bad.roster.lin.lv=9;
+    bad.roster.unit6.lv=9;
     assert.ok(!valid(bad));
   `);
 });
@@ -61,7 +61,7 @@ test('two turrets fire independently with empty or blocked ammo and keep flying 
     castAt(36);
     profile.supplies.ammo=0;
     profile.settings.holdFire.ammo=true;
-    crew('ash').lv=9;
+    crew('relay').lv=9;
     const enemies=[25,39].map(x=>Object.assign(spawn('ox',{x,y:32}),{state:'walk'}));
     stepTurrets(1/60);
     assert.equal(run.turretRounds.length,2);

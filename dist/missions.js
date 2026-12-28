@@ -1,9 +1,5 @@
 'use strict';
-// Fixed 5-tile lanes leave room for the full follower ring. X is a story
-// target, + is a locker and S is the central deployment point.
-const storyMarker = {boss:'BOSS',collect:'SEEDS',reach:'UPLINK',escort:'SOS',pumps:'PUMP'};
-const storyArt = map => ({training:'joe',escort:'sana',reach:'uplink',collect:'seedcase',pumps:'pump',hold:'ash'})[map.task] || map.boss;
-// B = sprint plate, W = flooded bed, G = ground plate, < > ^ v = belt direction.
+// The map IDs and five-tile lanes are shared with the terrain renderer.
 const storyLayouts = [
   // Last Stop · two crossings between platforms and the engine hall.
   [
@@ -53,22 +49,7 @@ const storyLayouts = [
     '####.......##',
     '#############',
   ],
-  // Training Ground · a running track, side loops and a central firing lane.
-  [
-    '#############',
-    '#...+...+...#',
-    '#.##..#..##.#',
-    '#.#...#...#.#',
-    '#...#...#...#',
-    '##.#..B..#.##',
-    '#...B.S.B.+.#',
-    '##.#..B..#.##',
-    '#...#...#...#',
-    '#.#...#...#.#',
-    '#.##..#..##.#',
-    '#...........#',
-    '#############',
-  ],
+  [], // Retired map ID.
   // Abandoned Hospital · ER, west ward and pharmacy.
   [
     '#############',
@@ -150,54 +131,15 @@ const storyLayouts = [
     '#############',
   ],
 ];
-// A saved fight owns its layout. The old targets are in the same locations,
-// but moving its walls would strand actors, drops or projectiles on resume.
-const previousLayouts = [
-  '############# #...#....X..# #.#.#.##....# #.#...##....# #.###.####.## #.+.#....#..# ###...S..##.# #...#..#....# #.###.#####.# #..+#.....#.# #.#.###.#.#.# #......+#...# #############'.split(' '),
-  '############# #X..#.+...#X# ###.#.###.#.# #...#...#...# #.#####.###.# #...#...#...# #.#...S...#.# #.###...###.# #.+.#.#.#.+.# ###.#.#.#.### #...#.#.#...# #.....X.....# #############'.split(' '),
-  '############# #....+......# #.####.#....# #.#....#.X..# #.#.####....# #...#...###.# #.#...S...#.# #.#.#...#.#.# #.#.#####.#.# #.#...#...#.# #.###.#.###.# #..+.....+..# #############'.split(' '),
-  '############# #...........# #.###...###.# #...#...#...# #.#.##.##.#.# #.#.......#.# #.....S.+...# #.#.......#.# #.#.##.##.#.# #.+.#...#.+.# #.###...###.# #...........# #############'.split(' '),
-  null,
-  '############# #.....#....+# #.###.#.###.# #.#...#...#.# #.#.#####.#.# #.#.....#.#.# #.###.S...#.# #X..#...###.# ###.###...#.# #+..#...#.#.# #.###.###.#.# #.....+.#...# #############'.split(' '),
-];
-function previousDistrict(index,battle) {
-  return !!battle && !battle.district && !!previousLayouts[index];
-}
-// A checkpoint from before the redesign stays on its original floor plan.
-const originalHospital = [
-    '#############',
-    '#X..#...#..+#',
-    '###.#.#.#.###',
-    '#...#.#...#.#',
-    '#.###.###.#.#',
-    '#...#...#...#',
-    '###...S...###',
-    '#...#...#...#',
-    '#.#.###.###.#',
-    '#.#...#...#.#',
-    '###.#.###.#.#',
-    '#+..#..+....#',
-    '#############',
-  ];
-const shutter = {x:17, y:30, height:5};
-const wardDuration = 5;
 const wardBeds = [{x:11,y:27},{x:11,y:37}];
-function originalWard(index,battle) {
-  return maps[index].task === 'escort' && !!battle && !battle.survival && !battle.ward;
-}
-function setShutter(grid, open) {
-  for (let y=shutter.y;y<shutter.y+shutter.height;y++) grid[y*64+shutter.x] = open ? 0 : 4;
-}
-function terrain(index, battle) {
+function terrain(index) {
   const grid = new Uint8Array(4096);
   const material = [1,3,4,2,4,1,4,1,3][index];
-  const legacy = originalWard(index,battle);
-  const plan = legacy ? originalHospital : previousDistrict(index,battle) ? previousLayouts[index] : storyLayouts[index];
+  const plan=storyLayouts[index];
   for (let y=0;y<64;y++) for (let x=0;x<64;x++) {
     if (plan[Math.floor(y/5)][Math.floor(x/5)] === '#') grid[y*64+x] = material;
   }
-  if (maps[index].task === 'escort' && !legacy) {
-    setShutter(grid,battle?.survival || battle?.escorting);
+  if (index===4) {
     for (const {x,y} of wardBeds) grid.fill(material,y*64+x,y*64+x+3);
   }
   return grid;
@@ -209,19 +151,16 @@ function storyPoints(index, symbol) {
   });
   return points;
 }
-// All terrain effects are local to new story runs. The same geometry drives
-// the map preview, live rendering, collisions and the campaign replay tests.
-const sprintPads = storyPoints(3,'B'), groundPads = storyPoints(2,'G');
-const glasshouses = storyPoints(1,'X');
+const groundPads = storyPoints(2,'G');
 const tramTracks = [{y:22.5,sign:1,offset:0},{y:42.5,sign:-1,offset:5}];
 const beltDirections = {'>':[1,0],'<':[-1,0],'^':[0,-1],v:[0,1]};
-const groundRadius = 2.25, sprintRadius = 1.7, groundRecharge = 8, sprintRecharge = 10;
+const groundRadius = 2.25, groundRecharge = 8;
 const terrainFeatures = storyLayouts.map((plan,index)=>{
   const tiles = [], features = [];
   plan.forEach((row,y)=>[...row].forEach((symbol,x)=>{
     if (symbol!=='W' && !beltDirections[symbol]) return;
     const p={x:x*5+2.5,y:y*5+2.5};
-    if (symbol==='W') p.case = nextDestination(glasshouses,p);
+    if (symbol==='W') p.water=true;
     else [p.dx,p.dy]=beltDirections[symbol];
     features.push(p);
     tiles[y*13+x]=p;
@@ -231,10 +170,7 @@ const terrainFeatures = storyLayouts.map((plan,index)=>{
 const ferry=storyPoints(6,'F')[0], channels=storyPoints(6,'H');
 const grates=storyPoints(7,'V'), bells=storyPoints(8,'C');
 function highTide(p,battle) {
-  // Opposite banks flood in turn. Draining one bank leaves the other on its clock.
-  const west=p.x<32;
-  return (battle.survival || battle.targets.some(q=>(q.x<32)===west)) &&
-    (battle.t%10<5)===west;
+  return (battle.t%10<5)===(p.x<32);
 }
 function gratePhase(i,t) {
   return (t+i*2)%8;
@@ -263,34 +199,14 @@ function stepBells() {
     say(run.district.bells.some(Boolean) ? 'One bell left. Half as many reinforcements.' : 'Both bells silent. Attack after each volley!',3);
   });
 }
-function stepPumps(reached) {
-  if (!run.targets.length) {
-    run.won=reached(ferry);
-    return;
-  }
-  const before=run.targets.length;
-  run.targets=run.targets.filter(p=>!missionCollector(p,1.4));
-  if (run.targets.length===before) return;
-  sound('loot');
-  if (run.targets.length) {
-    say('One lock drained. The other pump is still running.',2.5);
-    const p=run.targets[0];
-    spawn('moth',{x:p.x,y:p.y},true);
-  } else say('Locks drained. Board the ferry to the north.',3);
-}
-for (const p of channels) terrainFeatures[6].tiles[Math.floor(p.y/5)*13+Math.floor(p.x/5)]=p;
 function featureUnder(p) {
   return terrainFeatures[profile.map].tiles[Math.floor(p.y/5)*13+Math.floor(p.x/5)];
-}
-function flooded(bed,battle) {
-  return !battle || battle.survival || battle.targets.some(p=>p.x===bed.case.x && p.y===bed.case.y);
 }
 function beltPhase(t) {
   return Math.floor(t/8)%2 ? -1 : 1;
 }
 function terrainRate(p,dx,dy,squad) {
   if (!run.district) return 1;
-  if (squad && run.district.sprintUntil>run.t) return 1.45;
   if (profile.map===6) {
     const channel=featureUnder(p);
     return channel && highTide(channel,run) ? (squad ? .56 : .32) : 1;
@@ -298,7 +214,7 @@ function terrainRate(p,dx,dy,squad) {
   if (profile.map!==1 && profile.map!==5) return 1;
   const zone=featureUnder(p);
   if (!zone) return 1;
-  if (zone.case) return flooded(zone,run) ? (squad ? 0.68 : 0.48) : 1;
+  if (zone.water) return squad ? 0.68 : 0.48;
   const along = (dx*zone.dx+dy*zone.dy) * beltPhase(run.t) / (Math.hypot(dx,dy)||1);
   return 1+along*(along>0 ? 0.65 : 0.45);
 }
@@ -339,24 +255,14 @@ function stepDistrict() {
   const d=run.district;
   if (!d) return;
   if (profile.map===7) stepGrates();
-  else if (profile.map===8 && !run.survival) stepBells();
+  else if (profile.map===8) stepBells();
   else if (profile.map===0) {
     for (const track of tramTracks) stepCrossing(track);
-  } else if (profile.map===3) {
-    const i=sprintPads.findIndex(p=>distance(hero(),p)<=sprintRadius);
-    if (i!==d.onPad && i>=0 && d.ready[i]<=run.t) {
-      d.ready[i]=run.t+sprintRecharge;
-      d.sprintUntil=run.t+2.5;
-      effect('number',point(hero(),-Math.PI/2,1),{label:'SPRINT',color:'#6bffda'},0.85);
-      sound('loot');
-    }
-    d.onPad=i;
   }
 }
 function districtState(i) {
   if (i===4) return;
   if (i===8) return {index:i,bells:bells.map(()=>true)};
-  if (i===3) return {index:i,onPad:-1,sprintUntil:0,ready:sprintPads.map(()=>0)};
   if (i===2) return {index:i,ready:groundPads.map(()=>0)};
   return {index:i};
 }
@@ -366,203 +272,85 @@ function validDistrict(r,i) {
   if (i===8 && (!Array.isArray(d?.bells) || d.bells.length!==bells.length || d.bells.some(b=>typeof b!=='boolean'))) return false;
   if (!d || d.index!==i || i===4) return false;
   const time=(t,limit)=>Number.isFinite(t) && t>=0 && t<=r.t+limit+1e-6;
-  if (i===3 && (!Number.isInteger(d.onPad) || d.onPad< -1 || d.onPad>=sprintPads.length ||
-      !time(d.sprintUntil,2.5))) return false;
-  if (i!==3 && i!==2) return d.sprintUntil===undefined;
-  return Array.isArray(d.ready) && d.ready.length===(i===3?sprintPads:groundPads).length &&
-    d.ready.every(t=>time(t,i===3?sprintRecharge:groundRecharge));
+  if (i!==2) return true;
+  return Array.isArray(d.ready) && d.ready.length===groundPads.length &&
+    d.ready.every(t=>time(t,groundRecharge));
 }
-function setupStory() {
-  if (profile.map!==4) run.district=districtState(profile.map);
-  const map = maps[profile.map];
-  run.targets = run.survival ? [] : storyPoints(profile.map,'X');
-  run.drops = storyPoints(profile.map,'+').map(p=>({...p,type:'locker'}));
-  run.escorting = false;
-  run.bossPhase = false;
-  if (run.survival) {
-    say('Survival · Stay alive as long as you can',4);
-    return;
-  }
-  if (map.task === 'escort') {
-    run.ward = {remaining:null, patrol:false};
-    run.drops.push({type:'resupply',pharmacy:true,x:22.5,y:47.5},{type:'kit',x:7.5,y:51.5});
-  }
-  if (map.task === 'reach') {
-    // The uplink guard can be bypassed. Killing it earns a normal elite drop.
-    spawn('quill',run.targets[0],true);
-    // Two patrols converge from the assembly lines, leaving the center open.
-    for (const [x,y] of [[4,3],[5,9]]) {
-      spawn('ironback',{x:x*5+2.5,y:y*5+2.5});
-      if (run.density >= 5) spawn('quill',{x:x*5+3.5,y:y*5+2.5});
-    }
-  }
-  say(map.hint,5);
-  if (map.task === 'training' && controlled().members.length === 1) {
-    const [main,side] = crew(hero().id).gear;
-    if (main === 'rifle' && !side) {
-      if (!profile.supplies.ammo) {
-        run.drops.push({type:'resupply',x:center.x+3,y:center.y});
-        say('Out of ammo. Move right to collect the teal supply crate.',5);
-      } else if (profile.settings.holdFire.ammo) {
-        say('Ammo is on hold. Press 1 or tap Ammo to allow rifle fire.',5);
-      }
-    }
-  }
+// Positions are centers of open cells in the five-tile layout. One survivor is
+// active at a time. A guard belongs only to that survivor, never to a timed wave.
+const rescuePosts = {
+  lin:   [7,6,[], 'I’m Lin, a mechanic. Thanks for stopping. I can fix that rattle in your radio.'],
+  sana:  [1,6,['quill'], 'I’m Sana, the ward medic. You got me out. Now let me look at that cut.'],
+  tess:  [11,3,['skitter'], 'Tess, field medic. Thanks for coming back for me. I saved the last roll of bandages.'],
+  moss:  [6,11,['ironback'], 'I’m Moss, the gardener. Mind the seedlings. They’re next spring’s dinner.'],
+  brick: [11,1,['quill','skitter'], 'Name’s Brick. I worked demolition. You got me out, so the next wall’s on me.'],
+  unit6: [1,7,['ironback'], 'Unit 6, fare inspector. Rescue acknowledged. You may ride without a ticket.'],
+  kit:   [9,3,['quill','skitter'], 'Kit, rail guard on the west line. I owe you one. I’ll watch our backs.'],
+  relay: [9,3,['scribe'], 'I’m Relay, a surveyor. Thank you for answering. I’ve mapped a safe way down.'],
+  flint: [2,2,['ox'], 'I’m Flint, a dock porter. Pass me the heavy pack. It’s the least I can do.'],
+  ash:   [3,3,['quill'], 'Ash here. I’m a mechanic. Thanks for the lift. Got a spare wrench?'],
+  slag:  [9,9,['ironback','scribe'], 'I’m Slag, a foundry worker. First time I’ve seen daylight in a week. Thank you.'],
+  vale:  [6,2,['ox','quill'], 'I’m Vale, the abbey lookout. I saw you coming from the tower. I’ll take first watch.'],
+};
+function rescuePost(id) {
+  const [x,y]=rescuePosts[id];
+  return {id,x:x*5+2.5,y:y*5+2.5};
 }
-function validStory(r,index) {
-  if (!validDistrict(r,index)) return false;
-  if (!Array.isArray(r.targets) || typeof r.escorting !== 'boolean' || typeof r.bossPhase !== 'boolean') return false;
-  if (r.survival) return !r.beacon && !r.ward && !r.stranded && !r.escorting &&
-    !r.bossPhase && !r.won && !r.targets.length && (index===4 || !!r.district) &&
-    r.enemies.filter(e=>e.boss).length<=1;
-  if (originalWard(index,r)) return r.targets.length === 1 && r.targets[0]?.x === 7.5 && r.targets[0]?.y === 7.5;
-  if (maps[index].task === 'escort') {
-    const {remaining,patrol} = r.ward;
-    if (typeof patrol !== 'boolean' || r.escorting !== (remaining === 0) ||
-        (remaining !== null && (!Number.isFinite(remaining) || remaining < 0 || remaining > wardDuration))) return false;
-  } else if (r.ward !== undefined) return false;
-  // Factory saves from the original route keep their southeast uplink.
-  if (maps[index].task === 'reach' && r.targets.length === 1 && r.targets[0]?.x === 57.5 && r.targets[0]?.y === 57.5) return true;
-  const points = storyPoints(index,'X');
-  if (!['collect','pumps'].includes(maps[index].task) && r.targets.length !== points.length) return false;
-  return r.targets.length <= points.length && r.targets.every(p => {
-    const i = points.findIndex(q=>q.x===p?.x && q.y===p?.y);
-    if (i<0) return false;
-    points.splice(i,1);
-    return true;
+function nextRescue() {
+  const id=maps[profile.map].rescue.find(id=>!crew(id));
+  run.rescue=id ? rescuePost(id) : null;
+  if (!id) return;
+  const {x,y}=run.rescue;
+  rescuePosts[id][2].forEach((type,i)=>{
+    makeRoomForThreat();
+    const guard=spawn(type,{x:x+(i ? 1.25 : -1.25),y},true);
+    guard.guard=id;
+    guard.post={x:guard.x,y:guard.y};
   });
 }
-function storyGoals() {
-  if (!run.survival && profile.map===6 && !run.targets.length) return [ferry];
-  if (run.stranded) return [run.stranded];
-  if (run.escorting) return [center];
-  if (run.bossPhase) return run.enemies.filter(e=>e.boss && e.hp>0);
-  return run.targets;
+function guardsRemaining() {
+  return run.rescue ? run.enemies.filter(e=>e.guard===run.rescue.id && e.hp>0).length : 0;
 }
-function nextDestination(goals = storyGoals(), from = hero()) {
+function setupSurvival() {
+  run.district=districtState(profile.map);
+  run.drops=storyPoints(profile.map,'+').map(p=>({...p,type:'locker'}));
+  run.rescued=[];
+  nextRescue();
+  say('Survive until the boss arrives',3);
+  if (!profile.supplies.ammo && hero().id==='joe' && !crew('joe').gear[1]) dropSupplies();
+}
+function validMission(r,index) {
+  return !!maps[index] && r.survival && !r.beacon && validDistrict(r,index) &&
+    Array.isArray(r.enemies) && r.enemies.filter(e=>e.boss).length<=1 &&
+    timeLimits.includes(r.limit/60) && (!r.rescue ||
+      (maps[index].rescue.includes(r.rescue.id) && pointValid(r.rescue)));
+}
+function validDrop(d) {
+  return d.type==='gear' ? Object.hasOwn(items,d.key) : ['locker','kit','perk','resupply'].includes(d.type);
+}
+function nextDestination(goals, from = hero()) {
   return goals.reduce((best,p)=>!best || distance(from,p)<distance(from,best) ? p : best, null);
 }
+function missionClock() {
+  const until=run.lootUntil ?? run.limit;
+  return timeText(Math.max(0,Math.ceil(until-run.t-1e-8)));
+}
 function missionProgress() {
-  if (run.survival) return 'Survival · Wave ' + Math.max(1,run.wave);
-  const map = maps[profile.map];
-  switch (map.task) {
-    case 'pumps': return run.targets.length ? 'Pumps · '+(2-run.targets.length)+' / 2' : 'Board the ferry';
-    case 'hold': return 'Bus repairs · '+timeText(Math.ceil(Math.max(0,map.duration-run.t)));
-    case 'training': return 'Survive · ' + timeText(Math.ceil(Math.max(0,map.duration-run.t)));
-    case 'collect': return 'Seed cases · ' + (3-run.targets.length) + ' / 3';
-    case 'escort':
-      if (run.stranded) return 'Pick up Sana';
-      if (run.escorting) return run.groups ? callSigns[run.escortUnit]+' · Bring Sana to the bus' : 'Bring Sana to the start';
-      if (run.ward?.remaining) return ((run.groups ? liveUnits().some(g=>inWard(g.members[0])) : inWard(hero())) ? 'Hold the ward' : 'Return to the ward') +
-        ' · ' + Math.ceil(run.ward.remaining) + 's';
-      return 'Find Sana in the west ward';
-    case 'reach': return 'Reach the uplink';
-    case 'boss': return (run.bossPhase ? 'Defeat ' : 'Find ') + map.title +
-      (map.boss==='saint' ? ' · Bells '+run.district.bells.filter(Boolean).length : '');
-  }
+  if (run.lootUntil) return 'Collect gear · '+missionClock();
+  if (run.bossPhase) return 'Defeat '+bossMaps.get(maps[profile.map].boss).title;
+  return 'Survival · Wave '+Math.max(1,run.wave);
 }
-function inWard(p) {
-  return p.x >= 5 && p.x < 15 && p.y >= 25 && p.y < 40;
-}
-function wardEnemy(id,x,y) {
-  if (run.enemies.length < enemyLimits.get(run.density)) spawn(id,{x,y});
-}
-function stepHospital(dt, reached) {
-  const ward = run.ward;
-  const squads=run.groups ? liveUnits() : [run];
-  const near=(g,p)=>distance(g.members[0],p)<=1.25 && clearLine(g.members[0],p);
-  if (run.escorting) {
-    if (!run.groups) { run.won=reached(center); return; }
-    // Switching control must never teleport Sana to a team waiting at home.
-    const escort=run.groups[run.escortUnit];
-    if (!escort.hp) {
-      run.stranded ??= {x:escort.members[0].x,y:escort.members[0].y};
-      const rescue=squads.find(g=>near(g,run.stranded));
-      if (!rescue) return;
-      run.escortUnit=rescue.unit;
-      delete run.stranded;
-    }
-    run.won=near(run.groups[run.escortUnit],center);
+function stepMission() {
+  if (run.lootUntil && run.t+1e-8>=run.lootUntil) {
+    run.won=true;
     return;
   }
-  const h=hero();
-  if (!ward) {
-    if (reached(run.targets[0])) escortSana();
-    return;
-  }
-  // Entering the open emergency room wakes its patrol once. The pharmacy bypasses it.
-  if (!ward.patrol && h.y < 25 && h.x < 35) {
-    ward.patrol = true;
-    const left = h.x > 20;
-    wardEnemy('quill',left ? 12.5 : 32.5,21.5);
-    if (run.density >= 5) {
-      wardEnemy('skitter',left ? 15.5 : 28.5,17.5);
-      wardEnemy('ironback',left ? 23.5 : 26.5,22.5);
-    }
-  }
-  if (ward.remaining === null) {
-    if (!reached(run.targets[0])) return;
-    ward.remaining = wardDuration;
-    sound('warning');
-    say('Sana is opening the shutter. Hold the ward!',3);
-    // Keep the ambush outside both entrances, with the regular spawn delay.
-    const pairs = run.density === 1 ? 1 : run.density === 5 ? 2 : 3;
-    for (let i=0;i<pairs;i++) {
-      const id = i === 1 ? 'skitter' : 'stray';
-      wardEnemy(id,7.5+i,22.5-i);
-      wardEnemy(id,7.5-i,42.5+i);
-    }
-    return;
-  }
-  const guard=squads.find(g=>inWard(g.members[0]));
-  if (!guard) return;
-  ward.remaining = Math.max(0,ward.remaining-dt);
-  if (ward.remaining > 1e-9) return;
-  ward.remaining = 0;
-  setShutter(walls,true);
-  navTarget = -1;
-  flow();
-  escortSana(guard.unit);
-}
-function escortSana(unit=run.active) {
-  if (run.groups) run.escortUnit=unit;
-  run.escorting = true;
-  sound('loot');
-  say(run.groups ? 'Shutter open! Escort Sana to the Survivor Bus.' : 'Sana is with you • Return to the start',3);
-}
-function stepMission(dt = 0) {
-  if (run.survival) return;
-  if (run.groups && (run.beacon?.hp===0 || !liveUnits().length)) { run.won=false; return; }
-  const map = maps[profile.map], h = hero();
-  const reached = p => distance(h,p) <= 1.25 && clearLine(h,p);
-  if (map.task==='pumps') stepPumps(reached);
-  if (map.task === 'training' || map.task==='hold') {
-    run.won = run.t + 1e-9 >= map.duration;
-    if (run.won) run.t = map.duration;
-  }
-  if (map.task === 'reach') run.won = reached(run.targets[0]);
-  if (map.task === 'collect') {
-    const before = run.targets.length;
-    run.targets = run.targets.filter(p=>{
-      const owner=missionCollector(p,1.25);
-      if (!owner) return true;
-      if (run.district) {
-        if (run.groups) withUnit(owner,()=>healSquad(15));
-        else healSquad(15);
-      }
-      return false;
-    });
-    if (before !== run.targets.length) {
-      sound('loot');
-      say((run.district?'Beds drained':'Seed case recovered') + ' · ' + (3-run.targets.length) + ' / 3',2);
-    }
-    run.won = !run.targets.length;
-  }
-  if (map.task === 'escort') stepHospital(dt,reached);
-  if (map.task === 'boss' && !run.bossPhase && distance(h,run.targets[0]) <= 10 && clearLine(h,run.targets[0])) {
-    run.bossPhase = true;
-    spawn(map.boss,run.targets[0],false,true);
-    sound('warning');
-    say(map.title,2);
-  }
+  if (!run.rescue || guardsRemaining() || !canCollect(controlled(),run.rescue,0.8)) return;
+  const {id}=run.rescue;
+  enlist([id]);
+  run.rescued.push(id);
+  run.rescue=null;
+  // The recruit is permanent on contact. Only Depot state is journaled.
+  save();
+  showRescue(id);
 }

@@ -129,20 +129,21 @@ test('Dart moth fires a three-bolt fan, sidesteps and takes extra automatic dama
   `);
 });
 
-test('the five new threats rotate through story and defense waves, leaving training alone',()=>{
+test('specialists rotate through Survival waves in every district',()=>{
   fight(`
-    for (const map of [0,1,2,3,4,5]) {
+    for (const map of chapters) {
       profile.run=null;
       profile.map=map;
-      profile.density=1;
       deploy();
-      for (let i=0;i<9;i++) {run.t=i*10;waves();run.t+=7;waves()}
-      const ids=new Set(run.enemies.map(e=>e.id));
-      if(map===3) assert.deepEqual([...ids],['stray']);
-      else assert.ok(specialists.every(id=>ids.has(id)),map);
+      const ids=new Set();
+      for (let i=0;i<12;i++) {
+        run.t=i*10; waves();run.t+=7;waves();
+        run.enemies.forEach(e=>ids.add(e.id));
+        if (i<11) run.enemies=[];
+      }
+      assert.ok(survivalMix.every(id=>ids.has(id)),map);
     }
-    // The last map above is a combined factory and bus mission.
-    assert.ok(run.groups && run.beacon);
+    assert.ok(!run.beacon);
     reload();
     run.enemies=run.enemies.filter(e=>e.id==='brood').slice(0,1);
     run.enemies[0].hp=0;

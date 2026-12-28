@@ -763,10 +763,6 @@ hr {
 .density {
   gap: 5px;
 }
-.density > div {
-  margin-right: 8px;
-  min-width: 5.5rem;
-}
 .density button {
   min-width: 2.65em;
   padding: 0.44em 0.56em;
@@ -787,13 +783,6 @@ hr {
   }
 }
 @media (max-width: 420px) {
-  .deployment .density h3 {
-    display: none;
-  }
-  .deployment .density > div {
-    min-width: 0;
-    margin-right: 0;
-  }
   .deployment {
     gap: 4px;
   }
@@ -827,15 +816,6 @@ hr {
 .mapBoard button {
   padding: 0.48em 0.55em;
   font-size: clamp(18px, 1.55vw, 27px);
-}
-.gameModes {
-  display: grid;
-  grid-column: 1 / -1;
-  grid-template-columns: 1fr 1fr;
-  gap: 5px;
-}
-.gameModes button {
-  white-space: nowrap;
 }
 .mapBoard .route {
   justify-content: flex-start;
@@ -1781,4 +1761,24 @@ hr {
 @media (max-height:350px) {
   .outcomeKeys {display:none}
   .outcomeBand {padding:10px}
+}
+
+.rescueDialog { display:grid; justify-items:center; text-align:center; gap:12px; padding:24px }
+#rescuedSprite { width:64px; height:64px; image-rendering:pixelated }
+.rescueDialog h2 { color:var(--mint) }
+.rescueDialog p { max-width:34ch; line-height:1.45 }
+.rescueDialog button { min-width:9em }
+.deployment .density { white-space:nowrap }
+@media (max-width:1180px) {
+  .deployment .meta { display:none }
+  .deployment .density { gap:3px }
+  .deployment .density button { font-size:1.15rem; min-width:2em; padding:8px }
+}
+@media (max-width:920px) {
+  .deployment .density small { display:none }
+}
+@media (max-width:580px) {
+  .deployment { flex-wrap:wrap; justify-content:center; gap:5px }
+  .deployment .density button { font-size:16px; padding:7px 6px }
+  .deployment .primary { padding-block:5px }
 }

@@ -192,7 +192,7 @@ test('the auto shotgun unlocks in Glass Gardens and uses Shotguns mastery', () =
     assert.ok(canEquip(recruit('relay'),key) && !canEquip(recruit('moss'),key));
     assert.equal(weaponStats(recruit('sana'),key).interval,items[key].cd/(1.1*1.135));
     assert.equal(items.burstShotgun,undefined);
-    assert.ok(!maps.some(m=>m.loot.includes('burstShotgun')));
+    assert.ok(!maps.some(m=>m?.loot.includes('burstShotgun')));
   `);
 });
 

@@ -40,11 +40,10 @@ async function session(t) {
   });
   const click = async action => {
     // Deployment is a Depot action. Navigate there first on a fresh page.
-    if (action==='play' || action.startsWith('mode:')) {
+    if (action==='play') {
       await p.waitForSelector('[data-act="depot"],[data-act="play"]',{state:'attached'});
       if (await p.locator('.title-menu').count()) {
         await click('depot');
-        if (action.startsWith('mode:')) await click('depot:maps');
       }
     }
     await p.locator('[data-act="'+action+'"]').first().click();
@@ -56,7 +55,7 @@ test('main menu has seven ordered actions and a keyboard guide that clears every
   const {p,click}=await session(t);
   assert.deepEqual((await p.locator('.title-menu button').allTextContents()).map(x=>x.toUpperCase()),
     ['CONTINUE','NEW GAME','NEW GAME (ALL UNLOCKED)','EXPORT SAVE','IMPORT SAVE','FIELD MANUAL','SETTINGS']);
-  assert.equal(await p.locator('.releaseVersion').innerText(),'v0.0.1');
+  assert.equal(await p.locator('.releaseVersion').innerText(),'v0.1.0');
   const stamp=p.getByRole('img',{name:'DEMO',exact:true});
   await stamp.waitFor();
   assert.ok(await stamp.evaluate(c=>{
@@ -126,7 +125,7 @@ test('new campaigns, cancel, all unlocked, file export and replacement round-tri
   assert.deepEqual(lineups.flat().sort(),await p.evaluate(()=>Object.keys(people).sort()));
   const gear=await p.evaluate(()=>Object.values(profile.roster).map(c=>c.gear));
   assert.ok(gear.every(loadout=>loadout.length===6 && loadout.every(Boolean)));
-  await click('depot:maps');await click('map:8');await click('mode:survival');await click('map:7');
+  await click('depot:maps');await click('map:8');await click('map:7');
   await click('title');
   const [download]=await Promise.all([p.waitForEvent('download'),click('export')]);
   const file=await download.path();
@@ -136,7 +135,7 @@ test('new campaigns, cancel, all unlocked, file export and replacement round-tri
   assert.deepEqual(data.defensePlan.map(post=>post.ids),lineups);
   await click('new:normal');await click('begin:normal');await inDepot();
   assert.ok(await p.evaluate(()=>!profile.allUnlocked && team()[0].id==='joe' && crew('joe').lv===1 &&
-    profile.bag.length===0 && occupiedSquads()===1 && Object.keys(profile.roster).length===1 && !mapOpen(0) && profile.map===3));
+    profile.bag.length===0 && occupiedSquads()===1 && Object.keys(profile.roster).length===1 && mapOpen(0) && profile.map===0));
   await click('title');
   const importFile=async input=>{
     const [chooser]=await Promise.all([p.waitForEvent('filechooser'),click('import')]);
@@ -188,7 +187,6 @@ test('an older suspended import keeps the formation but discards the fight and r
     const before=profile.supplies.ammo;
     profile.map=4;deploy();stopFrames();
     run.t=23;
-    run.beacon.hp=9;
     run.kills=15;
     profile.supplies.ammo-=12;
     run.cargo.ammo.spent=12;
@@ -204,18 +202,18 @@ test('an older suspended import keeps the formation but discards the fight and r
   await click('depot');
   assert.deepEqual(await p.evaluate(()=>[page,tab,profile.map,profile.supplies.ammo,profile.run,team().length]),['depot','squad',4,old.before,null,5]);
   await click('play');
-  assert.ok(await p.evaluate(()=>run.beacon.hp===300 && run.t<2 && run.kills===0));
+  assert.ok(await p.evaluate(()=>!run.beacon && run.t<2 && run.kills===0));
 });
 
-test('all unlocked starts on a fresh install and deploys three full rosters on every Story map',async t=>{
+test('all unlocked starts on a fresh install and deploys three full rosters on every Survival map',async t=>{
   const {p,click}=await session(t);
   await p.evaluate(()=>{profile=newProfile();title()});
   await click('new:unlocked');
   assert.deepEqual(await p.evaluate(()=>[page,tab,selected,crew('joe').lv]),['depot','squad','joe',10]);
   await click('depot:maps');
-  for(const i of [3,0,4,1,5,2,6,7,8]){
+  for(const i of [0,4,1,5,2,6,7,8]){
     await click('map:'+i);
-    assert.match(await p.locator('.briefing').innerText(),/all maps unlocked/i);
+    assert.match(await p.locator('.briefing').innerText(),/final boss/i);
     await click('play');
     await p.waitForFunction(()=>run.t>0 && page==='combat');
     assert.ok(await p.evaluate(()=>valid(profile) && run.active===0 && liveUnits().length===3 &&
@@ -233,7 +231,7 @@ test('all-unlocked squads stay editable across Continue and reset only with a ne
   await click('title');await click('depot');
   assert.ok(await p.evaluate(()=>valid(profile) && occupiedSquads()===2 && squadOf('vale')===-1));
   await click('title');await click('new:unlocked');await click('begin:unlocked');
-  await click('squad:pick:1');await click('depot:maps');await click('mode:survival');await click('play');
+  await click('squad:pick:1');await click('depot:maps');await click('play');
   await p.waitForFunction(()=>page==='combat' && run.t>0);
   assert.deepEqual(await p.evaluate(()=>[run.survival,hero().id,liveUnits().map(g=>g.members.length),valid(profile)]),
     [true,'kit',[5,4,4],true]);
@@ -241,14 +239,14 @@ test('all-unlocked squads stay editable across Continue and reset only with a ne
 
 test('fight outcome waits for OK, Enter or Space and settles rewards only once',async t=>{
   const {p,click}=await session(t);
-  for (const [action,cause,expected] of [['Enter','win',/45-second drill/],['Space','defeat',/Joe took the final hit/],['OK','retreat',/Depot/]]) {
+  for (const [action,cause,expected] of [['Enter','win',/Conductor was defeated/],['Space','defeat',/Joe took the final hit/],['OK','retreat',/Depot/]]) {
     await click('play');
     const settled=await p.evaluate(outcome=>{
       stopFrames();
       run.t=outcome==='win'?45:14;
       run.kills=6;run.scrap=18;run.lastHit='joe';run.cause='stray';
       finish(outcome);finish(outcome);
-      return [profile.scrap,crew('joe').xp,profile.bag.length,profile.clears[3],run.t];
+      return [profile.scrap,crew('joe').xp,profile.bag.length,profile.clears[0],run.t];
     },cause);
     assert.match(await p.locator('#outcomeReason').textContent(),expected);
     await p.keyboard.press('Escape');await p.keyboard.press('a');
@@ -259,16 +257,16 @@ test('fight outcome waits for OK, Enter or Space and settles rewards only once',
     if(action==='OK') await click('acknowledge');else await p.keyboard.press(action);
     await p.keyboard.press('Enter');
     assert.equal(await p.locator('.debriefGrid').count(),1);
-    assert.deepEqual(await p.evaluate(()=>[profile.scrap,crew('joe').xp,profile.bag.length,profile.clears[3],run.t]),settled);
+    assert.deepEqual(await p.evaluate(()=>[profile.scrap,crew('joe').xp,profile.bag.length,profile.clears[0],run.t]),settled);
   }
 });
 
-test('a bus loss explains the failure and fits a short window with reduced motion',async t=>{
+test('a squad loss fits a short window with reduced motion',async t=>{
   const {p,click}=await session(t);
   await p.emulateMedia({reducedMotion:'reduce'});
   await p.setViewportSize({width:568,height:320});
-  await p.evaluate(()=>{profile.map=7;deploy();stopFrames();run.beacon.hp=0;stepGame(1/60)});
-  assert.match(await p.locator('#outcomeReason').textContent(),/repairs were complete/);
+  await p.evaluate(()=>{profile.map=7;deploy();stopFrames();run.hp=0;stepGame(1/60)});
+  assert.match(await p.locator('#outcomeTitle').textContent(),/Mission failed/);
   assert.ok(await p.evaluate(()=>{
     const box=document.querySelector('.outcomeBand').getBoundingClientRect();
     return box.top>=0 && box.bottom<=innerHeight && !document.querySelector('.outcome').getAnimations({subtree:true}).length;
@@ -315,7 +313,7 @@ test('Start game runs on a fresh profile without Array.findLast and responds to 
   assert.ok(await p.evaluate(() => valid(profile)));
 });
 
-test('Survey Tower at 10× starts and resumes with a full Alpha and two other squads', async t => {
+test('Survey Tower at 5× starts and resumes with a full Alpha and two other squads', async t => {
   const {p,click} = await session(t);
   await p.evaluate(() => {
     const weapons = {sana:['mg','pistol'],relay:['sonic','sabre'],lin:['smg','pistol'],
@@ -324,7 +322,7 @@ test('Survey Tower at 10× starts and resumes with a full Alpha and two other sq
     profile.defensePlan=positions.map((post,i)=>({...post,ids:[Object.keys(weapons),['joe'],['kit','slag','ash']][i]}));
     profile.map=2;
 
-    profile.density=10;
+    profile.density=5;
     profile.settings.muted=false;
     profile.settings.holdFire.cells=true;
   });
@@ -399,16 +397,16 @@ test('Back to Back uses the new title and export name with an independent story 
 
 test('the magic menu stays accessible while the assigned spell stays hidden until level 10', async t => {
   const {p,click}=await session(t);
-  await p.evaluate(()=>crew('lin').lv=9);
+  await p.evaluate(()=>{crew('unit6').lv=9;profile.defensePlan[0].ids[4]='unit6'});
   await click('depot');
-  for (const id of ['joe','moss','sana','lin']) {
+  for (const id of ['joe','moss','sana','lin','unit6']) {
     await click('select:'+id);
     assert.equal(await p.locator('.magicSlot span').innerText(),'');
     assert.equal(await p.locator('.magicSlot svg').count(),0);
     await click('magic');
     assert.equal(await p.locator('[data-act="spell:mend"]').count(),Number(id==='sana'));
-    assert.equal(await p.locator('[data-act="spell:turret"]').count(),Number(id==='lin'));
-    if(id==='lin') await click('spell:turret');
+    assert.equal(await p.locator('[data-act="spell:turret"]').count(),Number(id==='unit6'));
+    if(id==='unit6') await click('spell:turret');
     else await click('close');
   }
   assert.equal(await p.locator('.magicSlot span').innerText(),'');
@@ -416,11 +414,11 @@ test('the magic menu stays accessible while the assigned spell stays hidden unti
   await click('play');
   await p.keyboard.press('o');
   assert.ok(await p.evaluate(()=>!run.turrets.length && !activeMagic.length));
-  await p.evaluate(()=>{stopFrames();crew('lin').xp=xpCost(9)*xpUnits-1;run.kills=5;finish('retreat')});
+  await p.evaluate(()=>{stopFrames();crew('unit6').xp=xpCost(9)*xpUnits-1;run.kills=5;finish('retreat')});
   await click('acknowledge');
-  assert.match(await p.locator('.debriefRight').textContent(),/Lin ↑ Lv 10/i);
+  assert.match(await p.locator('.debriefRight').textContent(),/Unit 6 ↑ Lv 10/i);
   await click('depot');
-  await click('select:lin');
+  await click('select:unit6');
   assert.match(await p.locator('.magicSlot').innerText(),/sentry/i);
   assert.match(await p.locator('.magicPreview').innerText(),/sentry/i);
   await click('play');
@@ -787,25 +785,91 @@ test('purchased and scavenged supplies persist through retirement without any re
   assert.ok(await p.evaluate(()=>profile.bag.every(k=>!Object.hasOwn(resources,k))));
 });
 
-test('training pays only scrap and a boss win stores exactly one equipment drop', async (t) => {
-  const { p, click } = await session(t);
-  await click('play');
-  const outcome = await p.evaluate(() => {
-    const before = profile.bag.length;
-    Object.assign(hero(), run.drops.find((d) => d.type === 'locker'));
-    collect();
-    run.t = 45;
-    stepGame(1 / 60);
-    acknowledgeOutcome();
-    const training = [page, profile.scrap, profile.bag.length - before];
-    selectMap(0);
-    deploy();
-    spawn('conductor', center, false, true).hp = 0;
-    stepGame(1 / 60);
-    acknowledgeOutcome();
-    return [training, page, profile.scrap, profile.bag.length - before, maps[0].loot.includes(profile.bag.at(-1))];
-  });
-  assert.deepEqual(outcome, [['results', 355, 0], 'results', 405, 1, true]);
+test('rescues pause combat, show the in-game sprite and introduction, and accept all three acknowledgments',async t=>{
+  const {p,click}=await session(t);
+  await p.evaluate(()=>{profile=newProfile();profile.settings.muted=true;title()});
+  await click('new:normal');await click('play');
+  await p.keyboard.down('d');
+  for(const [i,key] of ['Enter','Space','OK'].entries()){
+    if(i) await p.evaluate(index=>{
+      stopFrames();
+      if(index===1){finish('retreat');acknowledgeOutcome();selectMap(4);deploy();stopFrames()}
+      const {x,y,id}=run.rescue;
+      const draw=Art.draw;
+      let visible=false;
+      Art.draw=(g,k,...args)=>{if(k===id)visible=true;draw(g,k,...args)};
+      render(); Art.draw=draw;
+      if(!visible || !guardsRemaining()) throw Error('Missing survivor or guards');
+      Object.assign(hero(),{x,y});stepMission();
+      if(page!=='combat')throw Error('Early rescue');
+      run.enemies.filter(e=>e.guard).forEach(e=>e.hp=0);
+      dropsAndKills();stepMission();
+    },i);
+    await p.locator('[data-act=rescueOK]').waitFor();
+    await p.keyboard.up('d');
+    const before=await p.evaluate(()=>[run.t,run.wave,run.enemies.length]);
+    assert.match(await p.locator('dialog p').innerText(),[/Lin.*mechanic/,/Sana.*medic/,/Tess.*medic/][i]);
+    assert.ok(await p.evaluate(()=>$('rescuedSprite').getContext('2d').getImageData(0,0,64,64).data.some(x=>x)));
+    await p.keyboard.press('Escape');await p.waitForTimeout(180);
+    assert.deepEqual(await p.evaluate(()=>[run.t,run.wave,run.enemies.length]),before);
+    if(key==='OK')await click('rescueOK');else await p.keyboard.press(key);
+    await p.waitForFunction(t=>page==='combat' && run.t>t,before[0]);
+  }
+  await p.reload();await p.waitForSelector('#logo');
+  assert.deepEqual(await p.evaluate(()=>Object.keys(profile.roster)),['joe','lin','sana','tess']);
+});
+
+test('both durations reach the boss and all-squad death takes priority during pickup',async t=>{
+  const {p,click}=await session(t);
+  for(const minutes of [5,10]){
+    await p.evaluate(minutes=>{
+      profile=newProfile(true);profile.settings.muted=true;profile.minutes=minutes;
+      deploy();stopFrames();run.t=run.limit-0.01;run.wave=run.limit/10;
+      stepGame(1/60);render();
+    },minutes);
+    assert.equal(await p.locator('#clock').innerText(),'BOSS');
+    assert.match(await p.locator('#boss').textContent(),/Conductor/);
+    await p.evaluate(()=>{
+      run.enemies.find(e=>e.boss).hp=0;
+      stepGame(1/60);render();
+    });
+    assert.equal(await p.locator('#clock').innerText(),'00:10');
+    await p.evaluate(win=>{
+      const d=run.drops.find(d=>d.type==='gear');
+      if(!d || run.loot.length)throw Error('Expected unclaimed equipment');
+      if(win) Object.assign(hero(),{x:d.x,y:d.y});
+      run.groups[2].hp=0;
+      for(let i=0;i<599;i++)stepGame(1/60);
+      if(page!=='combat')throw Error('Early victory');
+      if(!win)liveUnits().forEach(g=>g.hp=0);
+      stepGame(1/60);
+    },minutes===5);
+    assert.match(await p.locator('#outcomeTitle').textContent(),minutes===5?/Mission completed/:/Mission failed/);
+    assert.deepEqual(await p.evaluate(()=>[profile.clears[0],profile.bag.length-Object.keys(items).length]),minutes===5?[1,1]:[0,0]);
+    await click('acknowledge');
+  }
+});
+
+test('the Depot offers eight survival maps and side-by-side density and timer choices',async t=>{
+  const {p,click}=await session(t);
+  await click('depot');await click('depot:maps');
+  assert.equal(await p.locator('[data-act^="map:"]').count(),8);
+  assert.equal(await p.locator('[data-act="map:3"],[data-act^="mode:"]').count(),0);
+  assert.deepEqual(await p.locator('[data-act^="density:"]').allTextContents(),['1×','2×','5×']);
+  for(const index of [0,4,1,5,2,6,7,8]){
+    await click('map:'+index);
+    assert.ok(await p.evaluate(()=>$('layout').getContext('2d').getImageData(0,0,512,512).data.some(x=>x)));
+  }
+  await click('minutes:10');await click('density:5');
+  await p.reload();await p.waitForSelector('#logo');await click('depot');
+  assert.ok(await p.evaluate(()=>profile.map===8 && profile.minutes===10 && profile.density===5));
+  for(const [width,height] of [[320,568],[568,320],[768,1024],[960,540],[1280,720],[1920,1080]]){
+    await p.setViewportSize({width,height});
+    const fits=await p.evaluate(()=>[...document.querySelectorAll('.density button,.deployment .primary')].every(b=>{
+      const r=b.getBoundingClientRect();return r.x>=0 && r.right<=innerWidth+1 && r.bottom<=innerHeight+1 && r.height>0;
+    }));
+    assert.ok(fits,width+'x'+height);
+  }
 });
 
 test('pause, settings, close and Escape return to the correct screen', async (t) => {
@@ -825,24 +889,6 @@ test('pause, settings, close and Escape return to the correct screen', async (t)
   assert.equal(await p.evaluate(() => page === 'combat' && !modal.open), true);
 });
 
-test('story map selection shows all nine chapters, objectives and a stable preview', async t=>{
-  const {p,click}=await session(t);
-
-  await click('depot');
-  await click('depot:maps');
-  assert.equal(await p.locator('[data-act^="map:"]').count(),9);
-  assert.equal(await p.locator('#missionGoal,.mapTabs').count(),0);
-  const images=new Set();
-  for(const index of [3,0,4,1,5,2,6,7,8]){
-    await click('map:'+index);
-    assert.ok(await p.evaluate(()=>document.querySelector('.briefing').textContent.includes(maps[profile.map].objective)));
-    images.add(await p.locator('#layout').evaluate(c=>c.toDataURL()));
-  }
-  assert.equal(images.size,9);
-  await click('play');
-  await p.waitForFunction(()=>run.t>0.2);
-  assert.ok(await p.evaluate(()=>profile.map===8 && run.targets.length===1 && valid(profile)));
-});
 test('a sixth follower fits the tightest available gap and promotion keeps the positions', async (t) => {
   const { p, click } = await session(t);
   await p.evaluate(() => {
@@ -1066,18 +1112,18 @@ test('squad control changes immediately while the camera eases, follows movement
   });
   assert.deepEqual(checks,{start:[96,236],first:[1,'ash','true',[96,236]],middle:[192,332],
     held:[192,332],redirected:[2,[192,332],288,180],finish:[176,364],tracking:[192,364],
-    far:[192,364],edge:[0,664],fresh:[200,260]});
+    far:[192,364],edge:[0,664],fresh:[200,340]});
 });
 
-test('rapid switches and a mid-pan death keep control and camera in sync on every Story and Survival map',async t=>{
+test('rapid switches and a mid-pan death keep control and camera in sync on every Survival map',async t=>{
   const {p}=await session(t);
   const checks=await p.evaluate(()=>{
     profile.settings.shake=false;
     profile.defensePlan[1].ids=['ash','tess','relay'];
     profile.defensePlan[2].ids=['kit','unit6','vale','flint','slag'];
     const results=[];
-    for(const mode of ['story','survival']) for(const i of chapters){
-      profile.mode=mode;profile.map=i;profile.run=null;profile.density=10;
+    for(const mode of ['survival']) for(const i of chapters){
+      profile.mode=mode;profile.map=i;profile.run=null;profile.density=5;
       deploy();stopFrames();run.seed=123;
       const view=cameraViews.get(run);
       const pos=()=>[view.x,view.y].join(',');
@@ -1102,7 +1148,7 @@ test('rapid switches and a mid-pan death keep control and camera in sync on ever
     }
     return results;
   });
-  assert.deepEqual(checks,Array(18).fill(true));
+  assert.deepEqual(checks,Array(8).fill(true));
 });
 
 test('pausing and resuming during a pan preserves the current view and finishes at the new squad',async t=>{
@@ -1172,7 +1218,7 @@ test('Kit is an animated rail guard and repair drops retain a separate static sp
   assert.deepEqual(result,['Rail guard',true,true,true,true,true]);
 });
 
-test('bus missions switch control by key, squad, floating label and HUD and redeploy the Depot selection after reload',async t=>{
+test('Survival missions switch control by key, squad, floating label and HUD and redeploy the Depot selection after reload',async t=>{
   const {p,click}=await session(t);
   await p.evaluate(()=>{
     profile.map=4;profile.defensePlan[1].ids=['ash'];profile.defensePlan[2].ids=['kit'];
@@ -1203,8 +1249,8 @@ test('bus missions switch control by key, squad, floating label and HUD and rede
   await click('play');
   assert.equal(await active(),0);
   assert.ok(await p.evaluate(()=>valid(profile)&&profile.activeSquad===0));
-  await p.evaluate(()=>run.beacon.hp=0);
-  await p.getByRole('heading',{name:'Survivor Bus lost'}).waitFor();
+  await p.evaluate(()=>liveUnits().forEach(g=>g.hp=0));
+  await p.getByRole('heading',{name:'Mission failed'}).waitFor();
   assert.ok(await p.evaluate(()=>!profile.run));
 });
 
@@ -1282,7 +1328,7 @@ test('shared squads support transfers, disbanding and reuse without a second map
   assert.deepEqual(await p.evaluate(()=>team().map(f=>f.id)),normalized.defensePlan[0].ids);
 });
 
-test('all three squads deploy on both bus and regular Story maps with the Depot selection in control',async t=>{
+test('all three squads deploy on Survival maps with the Depot selection in control',async t=>{
   const {p,click}=await session(t);
   await click('depot');
   await click('squad:pick:2');
@@ -1297,7 +1343,7 @@ test('all three squads deploy on both bus and regular Story maps with the Depot 
   await click('map:0');await click('play');
   await p.waitForFunction(()=>run.t>0.25);
   assert.deepEqual(await p.evaluate(()=>run.groups.map(g=>g.members.map(f=>f.id))),rosters);
-  assert.ok(await p.evaluate(()=>run.active===1 && !run.beacon && !$('busStatus') && !run.survival));
+  assert.ok(await p.evaluate(()=>run.active===1 && !run.beacon && !$('busStatus') && run.survival));
   await p.keyboard.press('Shift+Period');
   assert.equal(await p.evaluate(()=>run.active),2);
   await click('control:0');
@@ -1309,7 +1355,7 @@ test('all three squads deploy on both bus and regular Story maps with the Depot 
 
 test('a stationary sentry survives pause and movement but is dropped on reload',async t=>{
   const {p,click}=await session(t);
-  await p.evaluate(()=>Object.assign(crew('lin'),{lv:10,magic:'turret'}));
+  await p.evaluate(()=>{profile.defensePlan[0].ids[4]='unit6';crew('unit6').lv=10});
   await click('play');
   await click('cast:0');
   await p.keyboard.down('d');
@@ -1322,7 +1368,7 @@ test('a stationary sentry survives pause and movement but is dropped on reload',
   assert.ok(await p.evaluate(()=>!run.turrets.length && !run.magicReady.turret));
 });
 
-test('named formations persist across story maps, suspension and Defense facing changes',async t=>{
+test('named formations persist across maps, suspension and control changes',async t=>{
   const {p,click}=await session(t);
   await click('depot');
   await click('squad:pick:2');
@@ -1346,7 +1392,7 @@ test('named formations persist across story maps, suspension and Defense facing 
 
   assert.ok(await p.evaluate(()=>{
     const [leader,f]=activeUnit().members;
-    return f.x<leader.x-1.7 && Math.abs(f.y-leader.y)<0.04;
+    return f.y<leader.y-1.7 && Math.abs(f.x-leader.x)<0.04;
   }));
   await click('pause');await click('retire');await click('acknowledge');await click('depot');
   await click('depot:maps');
@@ -1359,43 +1405,6 @@ test('named formations persist across story maps, suspension and Defense facing 
   await click('play');
   assert.ok(await p.evaluate(()=>profile.activeSquad===2 && run.active===2 && activeUnit().members[1].offset.y<-1.7 &&
     hero().id==='kit' && !run.groups[1] && liveUnits().length===2 && valid(profile)));
-});
-
-test('three squads finish every bus-free Story objective and report XP separately',async t=>{
-  const {p,click}=await session(t);
-  await click('depot');
-  await p.evaluate(()=>{
-    profile.defensePlan=positions.map((pos,i)=>({...pos,ids:[['joe'],['lin'],['sana','kit']][i]}));
-    profile.activeSquad=1;
-    profile.density=1;
-  });
-  for(const i of [3,0,1,2,6,8]){
-    await p.evaluate(i=>{
-      profile.map=i; deploy();stopFrames();
-      const map=maps[i];
-      if(run.beacon || run.survival || liveUnits().length!==3 || run.active!==1) throw Error(map.name);
-      stepGame(1/60);
-      render();
-      if(map.duration) run.t=map.duration;
-      for(const goal of [...run.targets]){
-        Object.assign(hero(),goal);
-        stepGame(1/60);
-        if(page!=='combat') break;
-        if(!valid(profile)) throw Error('Invalid mission state in '+map.name);
-        render();
-      }
-      if(map.task==='pumps') Object.assign(hero(),ferry);
-      if(map.task==='boss'){
-        const boss=run.enemies.find(e=>e.boss);
-        withUnit(activeUnit(),()=>dealDamage(boss,boss.hp,hero().records[0]));
-      }
-      if(page==='combat') stepGame(1/60);
-    },i);
-    assert.ok(await p.evaluate(()=>page==='outcome' && !$('busStatus')));
-    await click('acknowledge');
-    assert.equal(await p.locator('.xpRow').count(),3);
-    assert.ok(await p.evaluate(()=>profile.clears[profile.map]===2 && valid(profile)));
-  }
 });
 
 test('the squad editor fades the field of view without drawing a center line',async t=>{
@@ -1416,43 +1425,11 @@ test('the squad editor fades the field of view without drawing a center line',as
   }
 });
 
-test('a fresh story advances through all nine missions without separate defense gates',async t=>{
-  const {p,click}=await session(t);
-  await p.evaluate(()=>{profile=newProfile();profile.settings.muted=true;save();title()});
-  for(const i of [3,0,4,1,5,2,6,7,8]){
-    await click('play');
-    await p.waitForFunction(()=>page==='combat' && run.t>0);
-    assert.equal(await p.evaluate(()=>profile.map),i);
-    await p.evaluate(()=>{
-      stopFrames();
-      const map=maps[profile.map];
-      if(map.duration) run.t=map.duration;
-      for(const goal of [...run.targets]){
-        Object.assign(hero(),goal);
-        stepGame(1/60);
-      }
-      if(map.task==='escort') {
-        for(let tick=0;tick<300;tick++)stepGame(1/60);
-        if (!run.escorting) throw Error('Ward did not open');
-        Object.assign(hero(),center);
-      }
-      if(map.task==='pumps') Object.assign(hero(),ferry);
-      if(map.task==='boss') run.enemies.find(e=>e.boss).hp=0;
-      if(page==='combat') stepGame(1/60);
-    });
-    assert.ok(await p.evaluate(()=>page==='outcome' && $('outcomeReason').innerText.length>10 && !$('resumeRun')));
-    await click('acknowledge');
-    assert.ok(await p.evaluate(()=>page==='results' && valid(profile) && profile.clears[profile.map]===1));
-    if (i!==8) await click('nextChapter');
-  }
-  assert.ok(await p.evaluate(()=>Object.keys(people).every(id=>crew(id))));
-});
-
-test('two unlocked mechanics keep four sentries and replace the oldest after pause',async t=>{
+test('two unlocked robots keep four sentries and replace the oldest after pause',async t=>{
   const {p,click}=await session(t);
   await p.evaluate(()=>{
-    for(const id of ['lin','ash']) Object.assign(crew(id),{lv:10,magic:'turret'});
-    writeFormation(profile.defensePlan[0],[{id:'lin',x:0,y:0},{id:'ash',...ringOffset(0)}]);
+    for(const id of ['unit6','relay']) Object.assign(crew(id),{lv:10,magic:'turret'});
+    writeFormation(profile.defensePlan[0],[{id:'unit6',x:0,y:0},{id:'relay',...ringOffset(0)}]);
     profile.map=0;
     profile.supplies.ammo=0;
     profile.settings.holdFire.ammo=true;
@@ -1524,48 +1501,6 @@ test('the new melee lineup equips from storage with race filters and renders in 
   assert.ok(await p.evaluate(()=>crew('brick').gear[1]==='axe'&&crew('joe').gear[1]==='knife'));
 });
 
-test('a first clear offers an optional sidearm, then Lin stays in reserve until invited', async t => {
-  const {p,click}=await session(t);
-  await p.setViewportSize({width:1280,height:720});
-  await p.evaluate(()=>{
-    profile=newProfile();
-    profile.settings.muted=true;
-    deploy();stopFrames();run.t=45;run.kills=12;stepMission();finish('win');
-  });
-  await click('acknowledge');
-  assert.deepEqual(await p.evaluate(()=>[crew('joe').gear[1],crew('joe').lv,profile.scrap]),[null,2,50]);
-  for(const [width,height] of [[1280,720],[800,600],[390,844]]) {
-    await p.setViewportSize({width,height});
-    assert.ok(await p.evaluate(()=>{
-      const footer=document.querySelector('.footer').getBoundingClientRect();
-      const work=document.querySelector('.work');
-      return work.scrollWidth<=work.clientWidth && [...document.querySelectorAll('#debriefChoice button')]
-        .every(b=>b.getBoundingClientRect().bottom< footer.top);
-    }));
-  }
-  await p.setViewportSize({width:1280,height:720});
-  await click('takeSidearm:pistol');
-  await p.evaluate(()=>acceptDebriefChoice('takeSidearm','bat'));
-  assert.deepEqual(await p.evaluate(()=>[crew('joe').gear.slice(0,2),profile.scrap,profile.bag]),[['rifle','pistol'],10,[]]);
-  await click('nextChapter');
-  await click('play');
-  await p.evaluate(()=>{
-    stopFrames();Object.assign(hero(),run.targets[0]);stepMission();
-    run.enemies.find(e=>e.boss).hp=0;dropsAndKills();finish('win');
-  });
-  assert.deepEqual(await p.evaluate(()=>[team().length,squadOf('lin')]),[1,-1]);
-  await click('acknowledge');
-  await click('inviteLin');
-  await p.evaluate(()=>acceptDebriefChoice('inviteLin'));
-  await click('nextChapter');
-  await click('play');
-  await p.waitForFunction(()=>run.t>0.15);
-  assert.deepEqual(await p.evaluate(()=>[profile.map,controlled().members.map(f=>f.id),crew('joe').gear[1],valid(profile)]),[4,['joe','lin'],'pistol',true]);
-  await p.reload();await p.waitForSelector('#logo');await click('play');
-  await p.waitForFunction(()=>run.t>0.15);
-  assert.deepEqual(await p.evaluate(()=>[controlled().members.map(m=>m.id),crew('joe').gear[1],valid(profile)]),[['joe','lin'],'pistol',true]);
-});
-
 test('debrief uses an owned sidearm without charging and leaves a filled slot alone', async t=>{
   const {p,click}=await session(t);
   await p.evaluate(()=>{
@@ -1573,7 +1508,7 @@ test('debrief uses an owned sidearm without charging and leaves a filled slot al
     deploy();stopFrames();run.lastHit='joe';run.cause='stray';finish('defeat');
   });
   await click('acknowledge');
-  assert.equal(await p.locator('.bar h1').innerText().then(s=>s.toLowerCase()),'squad down');
+  assert.equal(await p.locator('.bar h1').innerText().then(s=>s.toLowerCase()),'mission failed');
   assert.equal(await p.locator('[data-act="takeSidearm:pistol"]').count(),0);
   await click('takeSidearm:bat');
   assert.deepEqual(await p.evaluate(()=>[profile.scrap,profile.bag,crew('joe').gear[1]]),[0,[],'bat']);
@@ -1581,158 +1516,6 @@ test('debrief uses an owned sidearm without charging and leaves a filled slot al
   await p.evaluate(()=>{stopFrames();finish('win')});
   await click('acknowledge');
   assert.equal(await p.locator('[data-act^="takeSidearm:"]').count(),0);
-});
-
-test('story arrows use the direct leader bearing at camera limits and retarget after a collection', async t=>{
-  const {p}=await session(t);
-  const result=await p.evaluate(()=>{
-    profile.map=1;deploy();stopFrames();
-    const cases=[
-      [{x:7,y:9},{x:57,y:20},0,0],
-      [{x:57,y:58},{x:8,y:27},384,664],
-      [{x:32,y:32},{x:32,y:56},192,332],
-      [{x:9,y:30},{x:57,y:30},0,300],
-      [{x:7.5,y:52.5},{x:7.5,y:32.5},0,660],
-    ];
-    const bearing=cases.every(([h,p,cx,cy])=>{
-      const indicator=edgeIndicator(h,p,cx,cy);
-      const onscreen={x:indicator.x/16,y:indicator.y/16};
-      return indicator.a===angle(h,p) && Math.abs(angle(h,onscreen)-angle(h,p))<1e-8 &&
-        indicator.x>=cx+22 && indicator.x<=cx+618 && indicator.y>=cy+59 && indicator.y<=cy+290;
-    });
-    const first=nextDestination();
-    Object.assign(hero(),first);stepMission();
-    const next=nextDestination();
-    return {bearing,first:first.y,remaining:run.targets.length,changed:next!==first,
-      visible:drawCombatFrame(),trail:typeof drawObjectiveTrail};
-  });
-  assert.deepEqual(result,{bearing:true,first:57.5,remaining:2,changed:true,visible:true,trail:'undefined'});
-});
-
-test('the hospital ward and shutter survive pause without duplicating the ambush',async t=>{
-  const {p,click}=await session(t);
-  const pauseWard=async()=>{
-    await p.evaluate(()=>{pause();resume();stopFrames()});
-  };
-  await p.evaluate(()=>{
-    profile.map=4;deploy();stopFrames();
-    Object.assign(hero(),run.targets[0]);stepMission();stepMission(2);save();
-  });
-  await pauseWard();
-  const held=await p.evaluate(()=>{
-    stopFrames();
-    const count=run.enemies.length;
-    const locked=!clearLine(hero(),center);
-    stepMission(1);
-    const once=count===run.enemies.length;
-    stepMission(2);
-    save();
-    return [locked,once,run.escorting,clearLine(hero(),center),nextDestination()===center,drawCombatFrame()];
-  });
-  assert.deepEqual(held,Array(6).fill(true));
-  await pauseWard();
-  assert.ok(await p.evaluate(()=>run.escorting && clearLine(hero(),center) && valid(profile)));
-});
-
-test('only bus objectives show the vehicle and its health stays visible when the squad leaves',async t=>{
-  const {p}=await session(t);
-  const states=await p.evaluate(()=>{
-    const result=[];
-    const paint=Art.bus;
-    let calls=0;
-    Art.bus=(...args)=>{calls++;return paint(...args)};
-    for(const i of chapters) {
-      profile.run=null;profile.map=i;deploy();stopFrames();calls=0;render();
-      if (maps[i].defendBus) {
-        const g=field.getContext('2d');
-        const pixel=()=>Array.from(g.getImageData(512-Math.round(hero().x*16-320)+14,528-Math.round(hero().y*16-180)+2,1,1).data).slice(0,3).join(',');
-        const full=pixel();
-        run.beacon.hp=150;render();
-        const half=pixel();
-        Object.assign(hero(),run.targets[0] ?? {x:7.5,y:7.5});render();
-        result.push(calls===3 && full==='120,255,225' && half==='84,45,65' && $('busStatus').textContent.includes('150/300'));
-      } else result.push(!calls && !run.beacon && !$('busStatus'));
-    }
-    return result;
-  });
-  assert.deepEqual(states,Array(9).fill(true));
-});
-
-test('each new story district deploys, animates and redraws from an active save',async t=>{
-  const {p}=await session(t);
-  const checks=await p.evaluate(()=>{
-    const result=[];
-    for (const i of [3,0,1,5,2,6,7,8]) {
-      profile.run=null;
-      profile.map=i;
-      deploy();stopFrames();
-      for (let k=0;k<20;k++) stepGame(1/60);
-      const zone=({0:{x:32,y:22.5},1:terrainFeatures[1].features[0],
-        2:groundPads[0],3:sprintPads[0],5:terrainFeatures[5].features[0],6:channels[0],7:grates[0],8:bells[0]})[i];
-      Object.assign(hero(),zone);
-      stepDistrict();
-      render();
-      profile=restoreProfile(clone(profile));run=profile.run;
-      render();
-      result.push(run.district.index===i && run.t>0 && valid(profile));
-    }
-    return result;
-  });
-  assert.deepEqual(checks,Array(8).fill(true));
-});
-
-// Check loss handling with a lethal bus hit after restoring the checkpoint.
-for (const level of [1,7]) for (const won of [false,true])
-test('Cinder Mill after a squad switch and checkpoint · level '+level+' · '+(won?'repairs complete':'bus lost'),async t=>{
-  const {p}=await session(t);
-  const result=await p.evaluate(([lv,lethalHit])=>{
-    for(const c of Object.values(profile.roster)) c.lv=lv;
-    profile.map=7;
-    profile.density=1;
-    profile.defensePlan[1].ids=['kit','ash'];
-    profile.defensePlan[2].ids=['vale','tess'];
-    deploy();stopFrames();run.seed=273;
-    let armored=false;
-    for(let frame=0;frame<3600 && page==='combat';frame++){
-      if(frame===720) switchTeam(1);
-      if(frame===1500) {
-        profile=restoreProfile(clone(profile));run=profile.run;
-        if(run.active!==1 || !run.beacon.hp || !drawCombatFrame()) throw Error('Failed to resume repairs');
-        switchTeam(2);
-      }
-      if(frame%120===0 && !valid(profile)) throw Error('Failed to save at '+run.t);
-      if(frame===1800 && lethalHit) attackMember(run.beacon,run.beacon.hp,hero(),'blast');
-      stepGame(1/60);
-      if(run.enemies.some(e=>e.elite && e.raider)) armored=true;
-    }
-    return [page,run.t===60,run.beacon.hp>0,profile.clears[7],armored,valid(profile)];
-  },[level,!won]);
-  assert.deepEqual(result,['outcome',won,won,won?2:1,true,true]);
-});
-
-test('bus suspension and exhaust use combat time while wheels and health bar stay fixed',async t=>{
-  const {p}=await session(t);
-  const checks=await p.evaluate(()=>{
-    profile.map=4;deploy();stopFrames();
-    const g=field.getContext('2d');
-    const pixels=(x,y,w,h)=>g.getImageData(x,y,w,h).data.join(',');
-    function sample(time) {
-      run.t=time;
-      render();
-      const y=512-Math.round(hero().y*16-180);
-      const left=Math.round(hero().x*16-320);
-      return {
-        body:pixels(492-left,y-17,40,15),
-        wheels:pixels(490-left,y+6,40,5),
-        smoke:pixels(454-left,y-16,29,28),
-        bar:pixels(487-left,y+13,50,7)
-      };
-    }
-    const a=sample(0), b=sample(0.14), c=sample(0.14);
-    return [a.body!==b.body,a.smoke!==b.smoke,a.wheels===b.wheels,a.bar===b.bar,
-      JSON.stringify(b)===JSON.stringify(c)];
-  });
-  assert.deepEqual(checks,[true,true,true,true,true]);
 });
 
 test('resources sit at top left, timer and kills center, squad selector at bottom right',async t=>{
@@ -1765,110 +1548,7 @@ test('resources sit at top left, timer and kills center, squad selector at botto
   }
 });
 
-test('Survival resumes with Bravo leading and banks squad XP and gear on defeat and retreat',async t=>{
-  const {p,click}=await session(t);
-  await click('mode:survival');
-  await click('map:4');
-  await click('depot:squad');
-  await click('squad:pick:1');
-  await click('squad:found:1:kit');
-  await click('select:ash');
-  await click('toggle');
-  await click('depot:maps');
-  await click('density:1');
-  assert.match(await p.locator('.briefing').innerText(),/Bravo leads/i);
-  assert.doesNotMatch(await p.locator('.mapBoard').innerText(),/bus|rescue|sana|uplink|chapter/i);
-  const flush=()=>p.evaluate(()=>db && new Promise((resolve,reject)=>{
-    const tx=db.transaction('profile');
-    tx.oncomplete=()=>resolve();
-    tx.onabort=()=>reject(tx.error);
-    tx.objectStore('profile').get('current');
-  }));
-  const before=await p.evaluate(()=>profile.bag.length);
-  await click('play');
-  const reward=await p.evaluate(()=>{
-    stopFrames();
-    run.t=40;
-    run.wave=4;
-    run.enemies=[];run.queue=[];
-    waves();
-    const elite=run.enemies.find(e=>e.elite);
-    withUnit(activeUnit(),()=>dealDamage(elite,elite.hp,hero().records[0]));
-    dropsAndKills();
-    pause();
-    return run.loot[0];
-  });
-  await p.locator('#resumeRun').click();
-  assert.deepEqual(await p.evaluate(()=>{
-    stopFrames();
-    return [activeUnit().members.map(m=>m.id),run.wave,run.loot,missionKills(),!!run.beacon,liveUnits().length,valid(profile)];
-  }),[['kit','ash'],5,[reward],1,false,2,true]);
-  assert.match(await p.locator('#objective').innerText(),/Survival · Wave 5/i);
-  await p.evaluate(()=>{for(const g of liveUnits())g.hp=0;stepGame(1/60);finish('retreat')});
-  await p.keyboard.press('Enter');
-  assert.match(await p.locator('.debriefGrid').innerText(),/New best/i);
-  assert.match(await p.locator('.xpRow').last().innerText(),/0.5 each/i);
-  const results=()=>p.evaluate(()=>[profile.bag.length,profile.bag.at(-1),crew('kit').xp/xpUnits,
-    crew('ash').xp/xpUnits,crew('joe').xp,profile.clears[4],profile.best[4],Math.floor(survivalRecord(4,1)),
-    survivalRecord(4,5),!!profile.run,valid(profile)]);
-  assert.deepEqual(await results(),[before+1,reward,.5,.5,0,1,0,40,0,false,true]);
-  await click('play');
-  await p.evaluate(()=>{
-    stopFrames();
-    const elite=spawn('ox',{x:10,y:10},true);
-    withUnit(activeUnit(),()=>dealDamage(elite,elite.hp,hero().records[0]));
-    dropsAndKills();
-    pause();
-  });
-  await click('retire');await click('acknowledge');
-  assert.equal(await p.evaluate(()=>page),'results');
-  await flush();await p.reload();await p.waitForSelector('#logo');
-  const after=await results();
-  assert.deepEqual(after,[before+2,after[1],1,1,0,1,0,40,0,false,true]);
-  await click('mode:story');
-  assert.equal(await p.evaluate(()=>profile.map),3);
-  await click('mode:survival');
-  assert.equal(await p.evaluate(()=>profile.map),4);
-  await click('mode:story');await click('map:4');await click('play');
-  assert.ok(await p.evaluate(()=>run.beacon && run.groups[0] && run.groups[1] && !run.survival));
-});
-
-test('Survival bosses travel to all nine arenas and never become required objectives',async t=>{
-  const {p}=await session(t);
-  const check=await p.evaluate(()=>{
-    profile.mode='survival';
-    const results=[];
-    for(const i of chapters) {
-      profile.map=i;
-      deploy();stopFrames();
-      for(const wave of [10,20]) {
-        run.t=(wave-1)*10;
-        run.wave=wave-1;run.enemies=[];run.queue=[];
-        waves();
-        const boss=run.enemies.find(e=>e.boss);
-        if(boss.id==='surveyor') cast(boss);
-        else warnCharge(boss);
-        const visible=drawCombatFrame();
-        const stored=restoreProfile(JSON.parse(JSON.stringify(profile))).run;
-        const title=document.querySelector('#boss').innerText;
-        const fit=stored.enemies.find(e=>e.boss).max===boss.max && Number.isFinite(boss.max);
-        run.t+=100;run.wave+=9;
-        waves();
-        const count=run.enemies.filter(e=>e.boss).length;
-        boss.hp=0;
-        dropsAndKills();stepMission();
-        results.push([visible,fit,title.toLowerCase().includes(boss.id),count,!!run.won,
-          run.targets.length,run.loot.length,valid(profile)]);
-      }
-      finish('retreat');
-    }
-    return results;
-  });
-  assert.equal(check.length,18);
-  check.forEach((row,i)=>assert.deepEqual(row,[true,true,true,1,false,0,i%2+1,true]));
-});
-
-test('three Survival squads move, fight and switch across all nine arenas with valid checkpoints',async t=>{
+test('three Survival squads move, fight and switch across all eight arenas with valid checkpoints',async t=>{
   const {p}=await session(t);
   const results=await p.evaluate(()=>{
     const report=[];
@@ -1899,7 +1579,7 @@ test('three Survival squads move, fight and switch across all nine arenas with v
     }
     return report;
   });
-  assert.equal(results.length,9);
+  assert.equal(results.length,8);
   for (const [time,wave,kills,counts,valid] of results) {
     assert.ok(time>40 && wave>=5 && valid);
     assert.equal(kills,counts.reduce((a,b)=>a+b,0));
@@ -1910,8 +1590,8 @@ test('three Survival squads move, fight and switch across all nine arenas with v
 test('fixed spell rows, shared locks, hotkeys, and holds persist through a Survival handoff and pause',async t=>{
   const {p,click}=await session(t);
   await p.evaluate(()=>{
-    profile.mode='survival';profile.map=3;
-    const a=['joe','sana','kit','vale','lin','brick'];
+    profile.map=0;
+    const a=['joe','sana','kit','vale','unit6','brick'];
     writeFormation(profile.defensePlan[0],a.map((id,i)=>({id,...(i?ringOffset((i-1)*TAU/5):{x:0,y:0})})));
     profile.defensePlan[1].ids=['ash','tess','flint'];
     profile.defensePlan[2].ids=['moss'];
@@ -1978,7 +1658,7 @@ test('fixed spell rows, shared locks, hotkeys, and holds persist through a Survi
   }));
 });
 
-test('only the controlled squad has a movement arrow and bright labels in Story and Survival',async t=>{
+test('only the controlled squad has a movement arrow and bright labels in Survival',async t=>{
   const {p}=await session(t);
   const readings=await p.evaluate(()=>{
     const out=[];
@@ -1989,7 +1669,7 @@ test('only the controlled squad has a movement arrow and bright labels in Story 
     drawHeading=(g,x,y,a,...args)=>{arrows.push([x,y,a]);arrow(g,x,y,a,...args)};
     label=(g,text,...args)=>{names[text]=g.globalAlpha;drawLabel(g,text,...args)};
     try {
-      for(const mode of ['story','survival']) {
+      for(const mode of ['survival']) {
         profile.mode=mode;profile.map=4;
         deploy();stopFrames();
         for (const unit of [0,2,1]) {

@@ -21,8 +21,7 @@ function arena(source) {
       profile.map=stage ? 5 : 4;
       deploy();
       run.enemies=[];
-      run.raid=100;
-      run.wave=100;
+      run.wave=1;
       run.seed=987;
       fx=[];
     }
@@ -39,21 +38,6 @@ function arena(source) {
     ${source}
   `,context);
 }
-test('Defense keeps small enemy HP fixed and caps excess HP without healing wounded enemies',()=>{
-  arena(`
-    for (const stage of [0,1]) {
-      start(stage);
-      const stray=spawn('stray',center), skitter=spawn('skitter',center);
-      assert.deepEqual([stray.max,skitter.max],[11,9]);
-      stray.hp=stray.max=97;
-      skitter.max=62;
-      skitter.hp=4;
-      const saved=restoreProfile(clone(profile)).run.enemies;
-      assert.deepEqual(saved.map(e=>[e.hp,e.max]),[[11,11],[4,9]]);
-    }
-  `);
-});
-
 test('A shared field crate uses the combined rate of living squads',()=>{
   arena(`
     profile.defensePlan=positions.map((p,i)=>({...p,ids:[['joe','sana','lin'][i]]}));
@@ -68,11 +52,11 @@ test('A shared field crate uses the combined rate of living squads',()=>{
     dropSupplies();
     Object.assign(hero(),run.drops.find(d=>d.type==='resupply'&&!d.pharmacy));
     collect();collect();
-    assert.equal(a.found,60);
-    assert.equal(supplyStock(run).ammo,78);
-    assert.equal(profile.supplies.ammo,78);
+    assert.equal(a.found,75);
+    assert.equal(supplyStock(run).ammo,93);
+    assert.equal(profile.supplies.ammo,93);
     assert.equal(run.cargo.fuel.found,0);
-    assert.match(run.hint,/60 Ammo/);
+    assert.match(run.hint,/75 Ammo/);
     assert.ok(valid(profile));
   `);
 });
@@ -96,7 +80,7 @@ test('an autopilot flamethrower catches a late target without charging twice in 
     assert.equal(run.groups[1].members[0].records[0].damage,12);
   `);
 });
-test('an autopilot Molotov keeps burning in Defense across a save and credits the correct squad',()=>{
+test('an autopilot Molotov keeps burning in Survival across a save and credits the correct squad',()=>{
   arena(`
     const squad=run.groups[1], shooter=squad.members[0];
     crew(shooter.id).gear[0]='molotov';
@@ -111,10 +95,9 @@ test('an autopilot Molotov keeps burning in Defense across a save and credits th
     withUnit(run.groups[1],()=>advanceShots(0.5));
     assert.equal(run.groups[1].members[0].records[0].damage,32);
     assert.equal(run.groups[0].members[0].records[0].damage,0);
-    assert.equal(run.beacon.hp,300);
   `);
 });
-test('a bolt uses the struck survivor’s defense, only that squad loses HP, and a shield can cover the Survivor Bus',()=>{
+test('a bolt uses the struck survivor’s defense and only that squad loses HP',()=>{
   arena(`
     const a=run.groups[0], b=run.groups[1], f=b.members[0];
     for (const c of Object.values(profile.roster)) c.magic=null;
@@ -122,32 +105,12 @@ test('a bolt uses the struck survivor’s defense, only that squad loses HP, and
     tick(1);
     assert.equal(b.hp,b.max-Math.ceil(360/(20+f.attrs.defense)));
     assert.equal(a.hp,a.max);
-    assert.equal(run.beacon.hp,300);
     a.hp=0;
     tick(1);
     assert.equal(run.active,1);
     assert.ok(valid(profile));
     for (const s of run.groups) s.hp=0;
     assert.equal(tick(1),'wipe');
-    start();
-    run.beacon.hp=10;
-    Object.assign(spawn('stray',{x:32.1,y:32}),{state:'walk'});
-    assert.equal(tick(1),'breach');
-    assert.ok(liveUnits().length);
-    start();
-    run.t=59.99;
-    assert.equal(tick(1),undefined); // Survival alone never clears a rescue.
-    profile.defensePlan[0].ids=['brick'];
-    crew('brick').gear[0]='shield';
-    start();
-    const guard=activeUnit().members[0];
-    Object.assign(guard,{x:34,y:32});
-    const ox=Object.assign(spawn('ox',{x:guard.x+2,y:guard.y}),{
-      aim:Math.PI,length:14,duration:1.4,state:'dash',timer:1.4});
-    tick(85);
-    assert.ok(guard.taken>0);
-    assert.equal(run.beacon.hp,300);
-    assert.ok(ox.x>guard.x);
   `);
 });
 test('autopilots cast when threatened, never consume player magic, and retain their own cooldowns',()=>{
@@ -177,45 +140,12 @@ test('autopilots cast when threatened, never consume player magic, and retain th
     crew('sana').magic=null;
     crew('joe').magic='shockwave';
     run.active=1;
-    run.bullets.push({x:34,y:27.5,angle:Math.PI,life:2,source:'quill'});
+    run.bullets.push({x:34,y:32.5,angle:Math.PI,life:2,source:'quill'});
     tick(1);
     assert.equal(run.bullets.length,0);
     assert.ok(run.groups[0].shockwaveUntil>0);
   `);
 });
-test('switching squads returns the previous squad to its post and skips fallen squads',()=>{
-  arena(`
-    for (const stage of [0,1]) {
-      start(stage);
-      const starts=run.groups.map(g=>({...g.members[0]}));
-      keys.add('KeyD'); tick(15);keys.clear();
-      assert.ok(hero().x>starts[0].x);
-      const first=hero().x;
-      cycleTeam(1);keys.add('KeyD');tick(20);keys.clear();
-      assert.ok(run.groups[0].members[0].x<first);
-      assert.ok(distance(run.groups[0].members[0],starts[0])<0.2);
-      assert.ok(hero().x>starts[1].x);
-      assert.equal(run.groups[2].members[0].x,starts[2].x);
-      run.groups[2].hp=0;cycleTeam(1);
-      assert.equal(run.active,0);cycleTeam(-1);assert.equal(run.active,1);
-      assert.ok(valid(restoreProfile(clone(profile))));
-    }
-  `);
-});
-
-test('a bus raider moves toward the bus while another squad is far away',()=>{
-  arena(`
-    for(const stage of [0,1]){
-      start(stage);
-      run.groups[1].hp=run.groups[2].hp=0;
-      Object.assign(hero(),run.targets[0]);
-      run.t=10;run.raid=0;
-      tick(730);
-      assert.ok(run.beacon.hp<300);
-    }
-  `);
-});
-
 test('a mutant autopilot cannot cast a stale Mend but can receive healing from a human',()=>{
   arena(`
     crew('sana').lv=10;
@@ -283,28 +213,18 @@ test('Mend gives all living formations the same amount with no revivals',()=>{
   `);
 });
 
-test('the bus is part of story progression without any separate gate',()=>{
-  arena(`
-    assert.ok(!mapOpen(1));
-    profile.clears[4]=1;
-    assert.ok(mapOpen(1)&&!mapOpen(8));
-    profile.clears[5]=1;
-    assert.ok(mapOpen(2));
-  `);
-});
-
-test('human medics and mechanics unlock their own spell and duplicate bonus at level ten',()=>{
+test('human medics and robots unlock their own spell and duplicate bonus at level ten',()=>{
   arena(`
     for(const id in people) {
       assert.equal(canEquipSpell(id,'mend'),['sana','tess'].includes(id),id);
-      assert.equal(canEquipSpell(id,'turret'),['lin','ash'].includes(id),id);
+      assert.equal(canEquipSpell(id,'turret'),['unit6','relay'].includes(id),id);
     }
-    const party=['lin','sana','ash','tess'].map(id=>({id}));
+    const party=['unit6','sana','relay','tess'].map(id=>({id}));
     for (const {id} of party) crew(id).lv=9;
     assert.deepEqual(squadMagic(party),[]);
-    crew('lin').lv=crew('sana').lv=10;
+    crew('unit6').lv=crew('sana').lv=10;
     assert.deepEqual(squadMagic(party).map(s=>[s.key,s.cooldown]),[['mend',60],['turret',10]]);
-    crew('ash').lv=crew('tess').lv=10;
+    crew('relay').lv=crew('tess').lv=10;
     assert.deepEqual(squadMagic(party).map(s=>[s.key,s.cooldown]),[['mend',30],['turret',5]]);
     crew('joe').magic='turret';
     assert.equal(valid(profile),false);
@@ -314,8 +234,9 @@ test('human medics and mechanics unlock their own spell and duplicate bonus at l
 test('a turret can shoot behind the squad in five-shot bursts without spending supplies',()=>{
   arena(`
     profile.defensePlan=emptyPlan();
-    profile.defensePlan[0].ids=['lin'];
-    crew('lin').lv=10;
+    profile.defensePlan[0].ids=['unit6'];
+    profile.defensePlan[1].ids=['lin'];
+    crew('unit6').lv=10;
     start();
     walls.fill(0);
     const a=activeUnit(), original=clone(profile.supplies);
@@ -346,14 +267,14 @@ test('autopilot deploys only unlocked turrets and respects the same cooldown aft
   arena(`
     profile.defensePlan=emptyPlan();
     profile.defensePlan[0].ids=['joe'];
-    profile.defensePlan[1].ids=['ash'];
-    crew('ash').lv=9;
+    profile.defensePlan[1].ids=['relay'];
+    crew('relay').lv=9;
     start();
     const b=run.groups[1],h=b.members[0];
     const enemy=Object.assign(spawn('ox',point(h,0,4)),{state:'rest',timer:5});
     tick(1);
     assert.equal(b.turrets[0],undefined);
-    crew('ash').lv=10;
+    crew('relay').lv=10;
     tick(32);
     assert.equal(b.turrets.length,1);
     assert.ok(b.magicReady.turret>b.t);
@@ -382,38 +303,11 @@ test('autopilot deploys only unlocked turrets and respects the same cooldown aft
   `);
 });
 
-test('Sana stays with her escort on a control switch and another team can pick her up after a loss',()=>{
-  arena(`
-    const [a,b,c]=run.groups;
-    Object.assign(a.members[0],run.targets[0]);
-    stepMission();
-    switchTeam(1);
-    stepMission(wardDuration);
-    assert.equal(run.escortUnit,0);
-    Object.assign(b.members[0],center);
-    stepMission();
-    assert.ok(!run.won);
-    a.hp=0;
-    stepMission();
-    assert.ok(run.stranded && !run.won);
-    profile=restoreProfile(clone(profile));run=profile.run;
-    assert.deepEqual(storyGoals(),[run.stranded]);
-    Object.assign(hero(),run.stranded);
-    stepMission();
-    assert.equal(run.escortUnit,1);
-    assert.equal(run.stranded,undefined);
-    Object.assign(hero(),center);stepMission();
-    assert.ok(run.won);
-    run.beacon.hp=0;stepMission();
-    assert.equal(run.won,false);
-  `);
-});
-
 test('a turret and delayed fire keep their owner’s kills through changes of control',()=>{
   arena(`
-    profile.defensePlan[1].ids=['lin'];
-    crew('lin').lv=10;
-    crew('lin').gear[0]='molotov';
+    profile.defensePlan[1].ids=['unit6'];
+    crew('unit6').lv=10;
+    crew('unit6').gear[0]='molotov';
     start();
     const [a,b]=run.groups, h=b.members[0];
     const p=point(h,0,3);
@@ -451,73 +345,17 @@ test('legacy post-chapter defense checkpoints preserve cleared chapters and squa
     assert.equal(next.defenseBattle,undefined);
     assert.equal(next.map,4);
     assert.ok(mapOpen(1,next));
-    assert.ok(next.roster.flint && next.roster.kit);
+    assert.ok(!next.roster.flint && !next.roster.kit);
     assert.deepEqual(next.defensePlan,old.defensePlan);
     assert.deepEqual(next.roster.joe.gear,old.roster.joe.gear);
   `);
 });
 
-test('guards find their way home from the far side of both story mazes',()=>{
-  arena(`
-    for(const stage of [0,1]) {
-      start(stage);
-      const g=run.groups[0], h=g.members[0], home=busPost(0);
-      Object.assign(h,run.targets[0]);
-      switchTeam(1);
-      assert.ok(distance(h,home)>15);
-      let previous={...h};
-      for(let frame=0;frame<2400 && distance(h,home)>0.2;frame++){
-        tick(1);
-        assert.ok(distance(previous,h)<0.17 && !blocked(h.x,h.y,0.29));
-        previous={...h};
-      }
-      assert.ok(distance(h,home)<0.21,JSON.stringify([stage,h.x,h.y]));
-      tick(12); // Allow the current movement decision to settle.
-      const pos={...h};
-      tick(30);
-      assert.equal(distance(h,pos),0);
-      assert.ok(valid(profile));
-    }
-  `);
-});
-
-test('guards intercept within a limited zone, dodge danger and relinquish steering on selection',()=>{
-  arena(`
-    const g=run.groups[1], h=g.members[0], home=busPost(1);
-    crew('lin').gear.splice(0,2,null,'bat');
-    const target=Object.assign(spawn('ox',point(h,0,7)),{state:'rest',timer:8,raider:true});
-    tick(45);
-    assert.ok(h.x>home.x+1.5);
-    const autoX=h.x;
-    switchTeam(1);
-    tick(12);
-    assert.equal(h.x,autoX);
-    keys.add('KeyA');tick(12);keys.clear();
-    assert.ok(h.x<autoX);
-    switchTeam(2);
-    for(let i=0;i<150;i++) {
-      tick(1);
-      assert.ok(distance(home,h)<=guardRadius+0.1);
-    }
-    run.enemies=[];
-    tick(110);
-    assert.ok(distance(home,h)<0.21);
-    const charger=Object.assign(spawn('ox',point(h,0,3)),{state:'wind',aim:Math.PI,length:9,timer:1.1});
-    const lane=h.y;
-    tick(30);
-    assert.ok(Math.abs(h.y-lane)>0.9);
-    tick(80);
-    assert.equal(h.taken,0);
-    assert.ok(valid(profile));
-  `);
-});
-
-for(const mode of ['story','survival']) test(mode+' squads regroup in every bus-free maze after switching control and take over on defeat',()=>{
+for(const mode of ['survival']) test(mode+' squads regroup in every bus-free maze after switching control and take over on defeat',()=>{
   arena(`
     profile.mode='${mode}';
     for(const i of chapters) {
       profile.map=i;
-      if(defendsBus()) continue;
       profile.activeSquad=2;
       profile.run=null; deploy();navTarget=-1;flow();
       run.enemies=[];run.wave=500;
@@ -548,7 +386,7 @@ for(const mode of ['story','survival']) test(mode+' squads regroup in every bus-
   `);
 });
 
-for(const mode of ['story','survival']) test('all thirteen survivors fit every '+mode+' start with any squad leading',()=>{
+for(const mode of ['survival']) test('all thirteen survivors fit every '+mode+' start with any squad leading',()=>{
   arena(`
     const ids=Object.keys(people);
     profile.mode='${mode}';
@@ -608,36 +446,15 @@ test('all unlocked issues complete legal loadouts, keeps spare stock and preserv
   `);
 });
 
-test('support squads can collect cases, drain locks and silence bells on Story maps',()=>{
-  arena(`
-    for(const i of [1,6,8]){
-      profile.map=i;
-      profile.run=null;
-      deploy();
-      const g=run.groups[1];
-      const goal=i===8 ? bells[0] : run.targets[0];
-      const before=run.targets.length;
-      g.hp-=20;
-      Object.assign(g.members[0],goal);
-      withUnit(g,()=>terrainRate(hero(),1,0,true));
-      stepDistrict();stepMission();
-      if(i===8) assert.equal(run.district.bells[0],false);
-      else assert.equal(run.targets.length,before-1);
-      if(i===1) assert.equal(g.hp,g.max-5);
-      assert.equal(run.active,0);
-      assert.ok(valid(profile));
-    }
-  `);
-});
-
 test('Survival honors shared ammo holds, auto turrets, manual control and last-squad defeat',()=>{
   arena(`
     profile.mode='survival';
-    profile.map=3;
-    crew('lin').lv=10;
-    crew('lin').gear.splice(0,2,'rifle',null);
+    profile.map=0;
+    profile.defensePlan[1].ids=['unit6'];
+    crew('unit6').lv=10;
+    crew('unit6').gear.splice(0,2,'rifle',null);
     profile.settings.holdFire.ammo=true;
-    profile.run=null;deploy();run.wave=100;
+    profile.run=null;deploy();run.wave=1;
     const b=run.groups[1],h=b.members[0],ammo=profile.supplies.ammo;
     Object.assign(spawn('ox',point(h,0,4)),{state:'rest',timer:5});
     tick(12);
@@ -664,7 +481,7 @@ test('Survival honors shared ammo holds, auto turrets, manual control and last-s
 });
 
 test('shared effects cover distant squads, ignore casualties and block recasts across switches and saves',()=>{
-  for(const key of ['barrier','rush','shockwave']) for(const mode of ['story','survival']){
+  for(const key of ['barrier','rush','shockwave']) for(const mode of ['survival']){
     arena(`
       function updateMagicHUD(){}
       for(const c of Object.values(profile.roster)) {c.lv=10; c.magic='${key}'}
@@ -756,7 +573,6 @@ test('one Shockwave hits each target once even where living squads overlap',()=>
     tick(70);
     assert.equal(ox.x,20.5);
     assert.equal(after.stunnedUntil,undefined);
-    assert.equal(after.x,26);
     assert.equal(restoreProfile(clone(profile)).run.enemies.find(e=>e.uid===ox.uid).stunnedUntil,3);
   `);
 });
@@ -835,7 +651,7 @@ test('offscreen followers claim pickups for their own squad once, respecting wal
 
 test('an autopilot Rush covers every shooter in the same tick without spending any resources',()=>{
   arena(`
-    for (const mode of ['story','survival']) {
+    for (const mode of ['survival']) {
       profile.mode=mode;
       for (const id of ['joe','lin','sana']) {
         crew(id).gear.splice(0,2,'rifle',null);

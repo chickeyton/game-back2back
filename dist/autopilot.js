@@ -2,8 +2,6 @@
 // Steering is derived from the current world. Checkpoints store the squads,
 // not stale paths, targets or decisions made before a change of control.
 const pilotPlans=new WeakMap();
-const postRoutes=new WeakMap();
-const guardRadius=4.8;
 const tileAt=p=>Math.floor(p.y)*64+Math.floor(p.x);
 const tileCenter=i=>({x:i%64+0.5,y:Math.floor(i/64)+0.5});
 const canWalk=(from,to)=>!blocked(to.x,to.y,0.3) && clearLine(from,to,0.3);
@@ -11,21 +9,8 @@ const canWalk=(from,to)=>!blocked(to.x,to.y,0.3) && clearLine(from,to,0.3);
 function pilotWaypoint(g,goal) {
   const h=g.members[0];
   if (canWalk(h,goal)) return goal;
-  // Followers share the player's distance field. A bus post is fixed, so
-  // cache its field until the maze changes or the hospital shutter opens.
-  let field;
-  if (!run.beacon) {
-    flow();
-    field=nav;
-  } else {
-    let route=postRoutes.get(g);
-    if (route?.walls!==walls || route.open!==run.escorting) {
-      route={walls,open:run.escorting,field:new Int16Array(4096)};
-      fillDistances(route.field,tileAt(goal));
-      postRoutes.set(g,route);
-    }
-    field=route.field;
-  }
+  flow();
+  const field=nav;
   let i=tileAt(h), dest=tileCenter(i);
   for (let n=0;n<6 && field[i]>0;n++) {
     const next=[i-64,i+64,i-1,i+1].find(j=>field[j]===field[i]-1);
@@ -105,30 +90,27 @@ function pilotDodge(g,post) {
   }
 }
 
-function pilotThreat(g,post) {
+function pilotThreat(g) {
   const h=g.members[0];
   let best=Infinity, target;
   for (const e of run.enemies) {
     if (e.hp<=0 || e.state==='spawn' || e.state==='fuse' || e.panic?.until>run.t) continue;
     const d=distance(h,e);
     if (d>10) continue;
-    const bus=run.beacon ? distance(run.beacon,e) : Infinity;
-    if (run.beacon && distance(post,e)>9 && bus>4) continue;
-    const score=d-(e.raider ? 4 : 0)-(bus<3 ? 5 : 0);
-    if (score<best && clearLine(h,e)) { target=e; best=score; }
+    if (d<best && clearLine(h,e)) { target=e; best=d; }
   }
   return target;
 }
 function decidePilot(g) {
-  const h=g.members[0], anchor=!run.beacon ? hero() : busPost(g.unit);
+  const h=g.members[0], anchor=hero();
   const gap=distance(h,anchor);
-  const returning=gap>(!run.beacon ? 7 : guardRadius+0.2) || !canWalk(h,anchor);
+  const returning=gap>7 || !canWalk(h,anchor);
   const dodge=pilotDodge(g,anchor);
   if (dodge) return {dest:dodge,dodge:dodge!==h,returning};
   if (returning) return {dest:pilotWaypoint(g,anchor),returning:true};
-  const post=!run.beacon ? followPost(g) : anchor;
-  const target=pilotThreat(g,post);
-  if (target && (run.beacon || (gap>=2.8 && gap<6))) {
+  const post=followPost(g);
+  const target=pilotThreat(g);
+  if (target && gap>=2.8 && gap<6) {
     const c=crew(h.id), main=items[c.gear[0]], side=items[c.gear[1]];
     const gun=main && !main.shield && (!main.resource ||
       rushActive(g) || (!profile.settings.holdFire[main.resource] && profile.supplies[main.resource]>=main.cost));
@@ -137,13 +119,12 @@ function decidePilot(g) {
     const advance=d>range || (gun && Math.abs(deltaAngle(facing-g.heading))>h.attrs.aim*Math.PI/360);
     if (!advance) return {dest:h};
     const step=point(h,facing,0.55);
-    if (canWalk(h,step) && distance(step,anchor)<=(!run.beacon ? 6 : guardRadius) &&
-        (run.beacon || distance(step,anchor)>2.6)) return {dest:step};
+    if (canWalk(h,step) && distance(step,anchor)<=6 && distance(step,anchor)>2.6) return {dest:step};
     // At the edge of the zone, hold a firing lane instead of pursuing.
-    if (run.beacon || (gun && d<=main.range && Math.abs(deltaAngle(facing-g.heading))<=h.attrs.aim*Math.PI/360))
+    if (gun && d<=main.range && Math.abs(deltaAngle(facing-g.heading))<=h.attrs.aim*Math.PI/360)
       return {dest:h};
   }
-  if (distance(h,post)<(!run.beacon ? 0.65 : 0.2)) return {dest:h};
+  if (distance(h,post)<0.65) return {dest:h};
   return {dest:pilotWaypoint(g,post)};
 }
 function pilotInput(g) {
@@ -156,7 +137,7 @@ function pilotInput(g) {
   }
   const h=g.members[0], d=distance(h,plan.dest);
   // A catch-up allowance keeps slower teams in contact on a long march.
-  const pace=!run.beacon && plan.returning ? Math.max(1,activeUnit().speed/g.speed)*1.18 : 1;
+  const pace=plan.returning ? Math.max(1,activeUnit().speed/g.speed)*1.18 : 1;
   return {x:d>0.08 ? plan.dest.x-h.x : 0,y:d>0.08 ? plan.dest.y-h.y : 0,
     pace,returning:plan.returning,dodge:plan.dodge};
 }

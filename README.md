@@ -2,7 +2,7 @@
 
 ![Three squads fight through wave seven of Survival on the docks at Tideworks](screenshots/survival.png)
 
-<a href="screenshots/bus-defense.png"><img src="screenshots/bus-defense.png" width="49%" alt="Alpha, Bravo and Charlie defend the Survivor Bus outside Abandoned Hospital"></a>
+<a href="screenshots/rescue.png"><img src="screenshots/rescue.png" width="49%" alt="A newly rescued survivor introduces herself at Last Stop"></a>
 <a href="screenshots/squad-editor.png"><img src="screenshots/squad-editor.png" width="49%" alt="The Depot squad editor shows Alpha’s formation around Joe and his equipped gear"></a>
 
 **A single-player, top-down squad survival game for desktop browsers.** Build a formation, steer your squad through a ruined city, and let your survivors cover each other with automatic attacks.
@@ -17,7 +17,7 @@ CIVIC opened a passage to another world for eleven seconds. Three years later, J
 >
 > **Joe** — …Good enough. Where are you?
 
-Read the [full story](story.md) for the origins of the Overlap and the nine campaign chapters. It includes spoilers.
+Read the [background story](story.md) for the origins of the Overlap and the people you’ll meet. The original campaign outline is included as lore.
 
 ## Run locally
 
@@ -36,8 +36,11 @@ Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) and press **Ctrl+C** in th
 Choose **New Game** to start with Joe. For a quick look at the whole game, choose **New Game (All Unlocked)**. It starts with 13 fully equipped survivors in three editable squads and every map open. Export an existing campaign before replacing it.
 
 1. In **Depot → Squad**, choose a leader and drag followers around the formation ring. The leader fires forward. Followers fire outward. Turn by moving, then stop to hold your facing.
-2. In **Maps**, pick a Story mission or try endless **Survival**. Select **Deploy**. Both weapon slots attack automatically when they have a target.
-3. All squads deploy together. Other squads follow you or guard the Survivor Bus when it's a mission objective. Each squad has its own HP. Everyone draws from the same supplies.
+2. In **Maps**, pick one of eight Survival districts. Choose **1×**, **2×** or **5×** enemies and **5 min** or **10 min** until the boss arrives. Select **Deploy**.
+3. All squads deploy together. Other squads follow the one you control. Both weapon slots attack automatically. Each squad has its own HP and everyone draws from the same supplies.
+4. At Last Stop, walk right to meet your first survivor. Later survivors have mini-boss guards. Defeat them, then touch the survivor with any member of the squad you control. The game pauses for introductions. Click **OK** or press **Enter** or **Space**. Add recruits to a squad back at the Depot.
+5. Mini-bosses and bosses drop equipment. Walk over it to keep it. At zero, the final boss arrives. Defeat it and stay alive for the final **10 seconds** while collecting gear. Losing every squad at any point fails the mission.
+6. Rescue everyone in a district or complete its mission to unlock the next district.
 
 | Control | Action |
 | --- | --- |
@@ -48,9 +51,9 @@ Choose **New Game** to start with Joe. For a quick look at the whole game, choos
 | J / K / L | Mend / Barrier / Shockwave |
 | Esc | Pause |
 
-Spells unlock individually at level 10. See **Field Manual** in the main menu for details.
+Spells unlock individually at level 10. Only robots can use Sentry. Only human medics can use Mend. See **Field Manual** in the main menu for details.
 
-**Saving.** Progress stays in your browser. Finish the fight or pause and choose **Return with loot** to keep rewards. Reloading abandons the current fight. Use **Export Save** and **Import Save** to move a campaign between browsers or server addresses.
+**Saving.** Each rescue is saved immediately in your browser. Success, defeat and **Return with loot** keep XP, scrap and collected gear. Reloading abandons the current fight. Use **Export Save** and **Import Save** to move your progress between browsers or addresses.
 
 ## Ten design principles
 

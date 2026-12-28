@@ -19,71 +19,56 @@ function game(source) {
   `, context);
 }
 
-test('density multiplies ordinary waves on every map without multiplying elites or bosses', () => {
+test('the old 5× schedule is the new baseline at all three densities',()=>{
   game(`
-    assert.equal(profile.density, 5);
-    for (const map of [0, 1, 2]) for (const factor of [1, 5, 10]) {
-      profile.map = map;
-      profile.density = factor;
-      profile.run = null;
+    assert.equal(profile.density,1);
+    assert.deepEqual([...enemyLimits],[[1,180],[2,360],[5,900]]);
+    for(const [density,cap] of enemyLimits) {
+      profile.run=null;
+      profile.density=density;
       deploy();
-      let total = 0;
-      for (let i = 0; i < 48; i++) {
-        run.t = i * 10;
+      for(let n=1;n<=30;n++) {
+        run.t=(n-1)*10;
         waves();
-        run.t += 6;
-        waves();
-        assert.equal(run.queue.length, 0);
-        assert.equal(run.enemies.filter(e => e.elite).length, Number(i === 6 || i === 12));
-        const ordinary = run.enemies.filter(e => !e.elite);
-        const base = [3, 5, 7, 9][Math.min(3, Math.floor(i / 6))] + map - Number(map === 0 && i === 0);
-        assert.equal(ordinary.length, base * factor);
-        total += ordinary.length;
-        run.enemies = [];
+        run.t+=7;waves();
+        assert.equal(run.enemies.filter(e=>!e.elite).length,(n+1)*5*density);
+        assert.equal(run.enemies.filter(e=>e.elite).length,Number(n%5===0));
+        assert.ok(!run.enemies.some(e=>e.boss));
+        run.enemies=[];
       }
-      assert.equal(total, (360 + map * 48 - Number(map === 0)) * factor);
-      if (maps[map].task !== 'boss') continue;
-      Object.assign(hero(),run.targets[0]);
-      stepMission();
-      assert.equal(run.enemies.length, 1);
-      assert.equal(run.enemies[0].id, maps[map].boss);
-    }
-  `);
-});
-
-test('full crowds drop excess spawns and keep the boss scheduled', () => {
-  game(`
-    for (const [density, cap] of [[1, 60], [5, 180], [10, 300]]) {
-      profile.run = null;
-      profile.density = density;
-      deploy();
-      for (let i = 0; i < 48; i++) {
-        run.t = i * 10;
-        waves();
-        run.t += 7;
-        waves();
-        run.enemies = run.enemies.filter(e => !e.elite);
-      }
-      assert.equal(run.enemies.length, cap);
-      assert.equal(run.queue.length, 0);
-      Object.assign(hero(),run.targets[0]);
-      stepMission();
-      assert.equal(run.enemies.length, cap + 1);
+      for(let i=0;i<cap;i++)spawn('stray',center);
+      run.t=300;waves();waves();
+      assert.equal(run.enemies.length,cap);
+      assert.equal(run.enemies.filter(e=>e.boss).length,1);
       assert.ok(valid(profile));
     }
   `);
 });
 
-test('suspended waves retain their density and reject invalid densities', () => {
+test('time and density persist, older settings migrate and bad options fail',()=>{
   game(`
-    profile.density = 10;
-    deploy();
-    waves();
-    const saved = restoreProfile(clone(profile));
-    assert.equal(saved.run.queue.length, 19);
-    assert.equal(saved.run.density, 10);
-    saved.run.density = 999;
-    assert.ok(!valid(saved));
+    profile.minutes=10; profile.density=2;
+    deploy();waves();
+    const saved=restoreProfile(clone(profile));
+    assert.equal(saved.run.queue.length,19);
+    assert.equal(saved.run.limit,600);
+    saved.run.density=999;
     assert.throws(()=>restoreProfile(saved));
+    for(const d of [1,5,10]){
+      const old=newProfile(true);
+      delete old.minutes;
+      old.map=3; old.mode='story'; old.density=d;
+      for(const id of ['lin','ash']) old.roster[id].magic='turret';
+      for(const id of ['unit6','relay']) old.roster[id].magic=null;
+      const p=restoreProfile(old);
+      assert.equal(p.map,0);
+      assert.equal(p.minutes,5);
+      assert.equal(p.density,d===10?2:1);
+      assert.equal(p.roster.lin.magic,null);
+      assert.equal(p.roster.relay.magic,'turret');
+      assert.equal(p.mode,'survival');
+    }
+    assert.throws(()=>restoreProfile({...newProfile(),minutes:6}));
+    assert.throws(()=>restoreProfile({...newProfile(),density:10}));
   `);
 });

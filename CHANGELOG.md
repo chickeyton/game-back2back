@@ -1,5 +1,14 @@
 # Back to Back
 
+## v0.1.0 · 28 December 2026
+
+- Replaced Story, training and bus defense with timed Survival on eight maps.
+- Added 12 individual rescues. Follow the map preview, defeat the guards and make contact with a controlled squad member to recruit each survivor.
+- Added 5- and 10-minute boss timers. Defeat the boss and survive the 10-second gear pickup window to win.
+- Changed enemy density to 1×, 2× and 5×. The previous 5× is the new baseline.
+- Made Sentry exclusive to robots. Existing saves keep their rosters and gear.
+- Limited crowd collision checks to nearby enemies for larger waves.
+
 ## v0.0.1 · 27 December 2026
 
 - Every squad deploys in Story and Survival. Supporting squads follow the controlled leader or guard the Survivor Bus when the mission requires it.

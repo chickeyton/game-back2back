@@ -160,28 +160,40 @@ function drawLogo() {
 }
 let pendingReport=null;
 
-function showOutcome({outcome,win,breached,map,source,report}) {
+function showRescue(id) {
+  stopFrames();
+  keys.clear();
+  page='rescue';
+  sound('success');
+  modal.innerHTML=`<div class="content rescueDialog">
+    <canvas id="rescuedSprite" width="64" height="64" aria-hidden="true"></canvas>
+    <h2 id="rescueTitle">Survivor rescued</h2>
+    <p>“${rescuePosts[id][3]}”</p>
+    <small>Available in the Depot reserve</small>
+    ${btn('rescueOK','OK','primary')}
+  </div>`;
+  modal.setAttribute('aria-labelledby','rescueTitle');
+  Art.draw($('rescuedSprite').getContext('2d'),id,32,32,52);
+  modal.showModal();
+  modal.querySelector('button').focus();
+}
+function acknowledgeRescue() {
+  if (page!=='rescue') return;
+  modal.removeAttribute('aria-labelledby');
+  nextRescue();
+  say(run.rescue ? 'Another survivor is waiting in this district' : 'All survivors in this district are safe',3);
+  resume();
+}
+function showOutcome({outcome,win,map,source,report}) {
   const lost=outcome==='defeat';
-  const status=win ? 'Mission complete' : !lost ? 'Squad withdrawn' :
-    breached ? 'Survivor Bus lost' : run.groups ? 'All squads down' : 'Squad down';
+  const status=win ? 'Mission completed' : lost ? 'Mission failed' : 'Squad withdrawn';
   let reason;
   if (win) {
-    reason={
-      training:'You survived the '+map.duration+'-second drill.',
-      boss:map.title+' was defeated.',
-      escort:'Sana reached the Survivor Bus safely.',
-      collect:'All three seed cases were recovered.',
-      reach:'Your squad reached the uplink and sent the override key.',
-      pumps:'Both locks drained and your squad boarded the ferry.',
-      hold:'The Survivor Bus survived until repairs were complete.',
-    }[map.task];
+    reason=bossMaps.get(map.boss).title+' was defeated. Your squads made it out.';
   } else if (!lost) {
     reason='You called the squads back to the Depot with their loot.';
-  } else if (breached) {
-    reason='The bus was destroyed before '+({escort:'Sana could get aboard.',reach:'the uplink was reached.',hold:'repairs were complete.'})[map.task];
   } else if (run.groups) {
-    reason=run.survival ? 'Your last squad fell in wave '+Math.max(1,run.wave)+'.' :
-      run.beacon ? 'No squads remain to defend the Survivor Bus.' : 'Your last squad fell before the mission was complete.';
+    reason='Your last squad fell in wave '+Math.max(1,run.wave)+'.';
   } else {
     const victim=people[run.lastHit]?.name;
     reason=victim ? victim+' took the final hit from '+source+'.' : 'Your squad ran out of HP.';
@@ -283,20 +295,18 @@ function guide() {
     `<h3>The city has merged with another world.</h3>
  <p>CIVIC tried to align two universes. The army fell. Joe has a rifle, a depot and a radio picking up voices across the breach.</p>
  <p><strong>Move</strong> with WASD or the arrow keys. Both weapons attack automatically. Weave around the marked attacks. Press Esc to pause.</p>
- <p><strong>Saving.</strong> Continue opens your Depot. Only completed fights and withdrawals keep rewards. Use Return with loot to withdraw. Leaving for the main menu or reloading abandons the fight and restores your starting supplies.</p>
+ <p><strong>Saving.</strong> A rescue is permanent on contact. Victory, defeat and Return with loot also keep your XP, scrap and collected gear. Reloading or abandoning a fight discards its other rewards and restores starting supplies.</p>
  <p><strong>Manage squads.</strong> Choose Alpha, Bravo or Charlie in Depot → Squad. Every squad deploys with its own leader and formation. You start in control of the squad selected in the Depot. Create a squad by picking a reserve survivor to lead it. Each survivor can belong to one squad. Disbanding a squad returns its members to reserve with their gear and XP.</p>
- <p><strong>Survival.</strong> Choose Survival in Depot → Maps. All squads deploy. Your selected squad leads and the others follow, dodge and defend themselves. The run ends when all squads fall. Survive endless waves on any unlocked map. A mini-boss arrives every fifth wave. Every tenth wave brings a full boss instead if the previous boss is down. Defeat either for permanent gear or keep moving. Keep your XP and loot on defeat or withdrawal. Each map and density has its own best time.</p>
- <p><strong>Story maps.</strong> Open Depot → Maps to select a chapter. Survive the drill, hunt bosses, rescue Sana, collect seed cases or reach the uplink. The objective arrow points straight to your next destination, even through walls. For seed cases it tracks the nearest one left. Approach a boss marker to start the fight.</p>
- <p><strong>Terrain.</strong> Lightning pads give a short sprint. Clear the rails when the signals flash. Flooded beds slow enemies more than your squad, and seed cases drain nearby beds. Factory belts reverse after an amber warning. A charged blue shield protects everyone standing on it from one beam strike.</p>
- <p><strong>Defend the bus.</strong> Keep the Survivor Bus alive while rescuing Sana at the hospital, reaching the factory uplink or repairing the axle at Cinder Mill. Lose the bus or all squads and the mission fails.</p>
- <p><strong>Switch squads.</strong> Press &lt; or &gt; or click a squad or its label. WASD or arrows move the selected squad. Other squads guard their side of the bus when it needs defending. On all other missions they follow you. They dodge, intercept threats and use unlocked spells, including Sentry. Each squad has its own HP and all squads use the same supplies.</p>
- <p><strong>Loot.</strong> Leaders and followers can pick up items. Only Elites (mini-bosses) and bosses drop equipment. Each kill stores one item automatically. Gold lockers give ${lockerScrap} scrap, diamonds grant temporary boosts and medical kits restore 15 HP.</p>
+ <p><strong>Survival.</strong> Choose a map and survive for 5 or 10 minutes. Waves arrive every 10 seconds, with a mini-boss every fifth wave. At zero, the final boss arrives. Kill it and stay alive through the 10-second pickup window to complete the mission. If every squad falls, you fail.</p>
+ <p><strong>Rescue.</strong> The first survivor at Last Stop is alone. For later rescues, defeat all nearby guards, then touch the survivor with any member of your controlled squad. Acknowledge with OK, Enter or Space. Each rescue reveals the next survivor. Find everyone on a map or beat its boss and survive to open the next map.</p>
+ <p><strong>Terrain.</strong> Clear the rails when signals flash. Flooded beds slow the horde. Factory belts reverse after an amber warning. At Survey Tower, a charged blue plate absorbs a beam strike.</p>
+ <p><strong>Switch squads.</strong> Press &lt; or &gt; or click a squad or its label. Other squads follow you, fight and cast spells. Each squad has its own HP. All squads share supplies.</p>
+ <p><strong>Loot.</strong> Mini-bosses and bosses always drop gear. Move any squad member over a gold gear marker to collect it. Gold lockers give ${lockerScrap} scrap, diamonds grant temporary boosts and medical kits restore 15 HP.</p>
  <p><strong>Supplies.</strong> Pistols, physical melee weapons, shields and sentries are free. Other weapons pay once per shot, burst or swing. Click a resource or press 1 (ammo), 2 (explosives), 3 (fuel) or 4 (cells) to hold fire for all squads. A red slash means blocked. A red number means at least one weapon is short on supplies.</p>
  <p><strong>Resupply.</strong> Look for teal crates every 30 seconds. Low supplies get a larger refill.</p>
  <p><strong>Shop.</strong> Your squads share the Depot’s supplies. You keep what you pick up and spend what you fire, even on defeat. Stockpiling raises the pack price. Ammo stretches your scrap furthest. More powerful weapons burn through supplies faster. Catch several enemies with one attack to make each shot count.</p>
- <p><strong>Enemy density.</strong> Choose 1×, 5× or 10× beside Deploy. The default is 5×. Larger waves bring more of each ordinary enemy. Elites and bosses keep their usual schedules. Each kill still earns the same rewards.</p>
- <p><strong>Coast road.</strong> At Tideworks, cross the channels at low tide. Each pump drains its bank for good. At Cinder Mill, amber lights warn of a steam burst that stuns regular enemies. At Briar Abbey, each active bell calls two Strays after the Saint finishes a volley. Silence both with any squad member to expose the Saint after each volley. Below half health, the Saint strikes twice.</p>
- <p><strong>Rescue.</strong> Reach Sana at the SOS marker. Hold the ward for five seconds while she unlocks the shutter, then escort her to the Survivor Bus. Clear chapters to recruit survivors.</p>
+ <p><strong>Enemy density.</strong> Choose 1×, 2× or 5× beside Deploy. Larger waves add ordinary enemies. The boss schedule stays the same.</p>
+ <p><strong>Coast road.</strong> Cross channels at low tide. Steam vents stun ordinary enemies. At Briar Abbey, silence the bells to stop reinforcements and expose the Saint after each volley.</p>
  <p><strong>Formation.</strong> Deploy one leader and up to six followers. The gold arrow points forward. Drag followers around the ring to set their positions relative to it. Followers stay at least 36° apart. Dragging into occupied space selects the nearest open angle. The ring turns only while the leader moves. Stop mid-turn to hold the current positions and firing angles. Followers fire outward and the leader fires forward. At 30° Aim, Joe’s rifle covers 15° on each side. Higher Aim tightens spread and shortens ranged cooldowns, including handgun cooldowns. It leaves the timing of rounds within a burst and damage ticks within a flame spray unchanged. Side weapons cover 360°.</p>
  <p><strong>Squad HP.</strong> Each hit costs the squad HP after the struck survivor’s defense reduces the damage. A bolt stops at the first survivor it hits. A blast can hurt several members, each using their own defense. The slowest member sets the pace.</p>
  <p><strong>Defense.</strong> Each survivor has armor plus 1 defense per ${strengthPerDefense} Strength. Each Ward adds 4 to everyone.</p>
@@ -309,8 +319,8 @@ function guide() {
  <p><strong>Leadership.</strong> Only the leader grants a squad bonus. Select a survivor in the depot to preview their ability, then choose Make leader to activate it. Check the current bonus on pause. Strength and Aim bonuses apply after leveling. Mutants always have zero Aim.</p>
  <p><strong>Turn speed.</strong> One follower turns at up to 180°/s. Each extra follower reduces that by 18°/s. With six followers the ring turns at 90°/s. Relay adds 30% to these speeds when leading. The leader still faces the new direction immediately.</p>
  <p><strong>Teamwork.</strong> When two survivors hit the same enemy within 1.5 seconds, the second hit deals 20% extra damage, or 40% when Joe leads. The first attacker earns an assist. Each enemy can trigger this once every 1.5 seconds. Overlap firing lanes or pair a ranged weapon with a close defender.</p>
- <p><strong>Magic.</strong> Choose one spell or none for each human or mutant. Each survivor starts casting at level ${magicUnlockLevel}. Click a spell or use U for Rush, I for Frost, O for Sentry, J for Mend, K for Barrier and L for Shockwave. Three unlocked casters in one squad recharge a shared spell in one third of the time.</p>
- <p><strong>Specialists.</strong> Mend heals every living squad and requires an injured squad. Human mechanics can deploy a stationary Sentry at their squad’s position. It recharges in ${spells.turret.cd} seconds, has its own HP and fires in any direction without spending ammo. Each squad member with Sentry equipped and unlocked adds two deployment slots. At the limit, a new cast replaces the oldest active sentry.</p>
+ <p><strong>Magic.</strong> Choose one spell or none for each survivor. Each survivor starts casting at level ${magicUnlockLevel}. Click a spell or use U for Rush, I for Frost, O for Sentry, J for Mend, K for Barrier and L for Shockwave. Three unlocked casters in one squad recharge a shared spell in one third of the time.</p>
+ <p><strong>Specialists.</strong> Mend heals every living squad and requires an injured squad. Only robots can deploy a stationary Sentry at their squad’s position. It recharges in ${spells.turret.cd} seconds, has its own HP and fires in any direction without spending ammo. Each squad member with Sentry equipped and unlocked adds two deployment slots. At the limit, a new cast replaces the oldest active sentry.</p>
  <p><strong>Team spells.</strong> Rush, Barrier and Shockwave affect all living squads. Wait for each effect to end before casting it again. Rush doubles movement and attack speed for ${spells.rush.duration} seconds. Weapons fire freely during Rush, even when blocked or out of supplies. Frost freezes ordinary enemies across the map for ${spells.frost.duration} seconds. Mini-bosses, bosses, bullets and new arrivals keep moving.</p>
  <p><strong>Shockwave.</strong> Each living squad sends out one pulse. It clears nearby enemy bullets, including boss shots, and knocks back and stuns ordinary enemies for ${spells.shockwave.duration} seconds. Mini-bosses and bosses resist both the push and stun. Overlapping pulses hit once. New bullets and enemies are unaffected.</p>
  <p><strong>Shots take time.</strong> Rifle bullets travel faster than handgun rounds. Each bullet or pellet loses half its remaining damage after passing through an enemy. Laser beams stop at the first enemy they hit.</p>
@@ -322,7 +332,7 @@ function guide() {
  <p><strong>Melee.</strong> Survivors swing toward the nearest visible enemy in any direction and hit every visible enemy within the arc and reach of the weapon. Bats and hammers sweep 120°, sabres sweep 180°. A swing earns practice once, even against a crowd.</p>
  <p><strong>Blades.</strong> Use the combat knife for rapid strikes, the machete for a broad sweep or the spear to reach a line of enemies up to 2.45 tiles away. Mutants can swing the battle axe through 165° for heavy damage. These blades train the same skill as the laser sabre and cost no resources.</p>
  <p><strong>Blunt weapons.</strong> Anyone can swing a bat or crowbar. The crowbar trades some reach and sweep for a stronger 1.4-tile push. Only mutants can wield heavy melee weapons like the sledgehammer. A bat reaches ${items.bat.range} tiles and pushes enemies ${items.bat.knockback} tile. A sledgehammer reaches ${items.hammer.range} tiles and pushes them ${items.hammer.knockback} tiles. Brick adds another 0.5 tiles to either push. Each surviving hammer target has a ${Math.round(items.hammer.stunChance * 100)}% chance to be stunned for ${items.hammer.stunSeconds} seconds. Gold stars mark stunned enemies. Elites and bosses resist both effects.</p>
- <p><strong>Enemy health.</strong> Strays have ${enemyTypes.stray[0]} HP and Skitters have ${enemyTypes.skitter[0]} HP on every map. One assault rifle hit kills either. For larger enemies, each follower adds ${enemyHpPerFollower * 100}% of solo enemy HP, up to ${Math.round(enemyHpPerFollower * maxFollowers * 100)}% for a full squad. Enemy density changes the number of enemies in each wave.</p>
+ <p><strong>Enemy health.</strong> Strays start with ${enemyTypes.stray[0]} HP and Skitters with ${enemyTypes.skitter[0]} HP. Each wave brings tougher enemies. For larger enemies, each follower adds ${enemyHpPerFollower * 100}% of solo enemy HP, up to ${Math.round(enemyHpPerFollower * maxFollowers * 100)}% for a full squad. Enemy density changes the number of enemies in each wave.</p>
  <p><strong>Training.</strong> Each kill earns one XP for the squad that landed the final hit. That squad splits its XP evenly. Each attack trains its own weapon family. At rank 2 carry a technique over to a different weapon family.</p>
  <h3>Threats</h3>
  <p><strong>Charge lanes.</strong> The red rails show the full path past the target. A charge can hit everyone in line once. Move sideways or put a strong shield bearer in front. The Conductor travels up to ${chargeMoves.conductor.length} tiles. Dodge the entire charge or stop it with a shield to break its guard. Turn and fire during the opening.</p>
@@ -394,11 +404,11 @@ $('importer').onchange = async (e) => {
       'Import save?',
       `<p>Current roster · ${Object.keys(profile.roster).length} survivors</p>
   <p>Imported roster · ${Object.keys(p.roster).length} survivors · ${p.scrap} scrap</p>
-  <p>This replaces your local campaign. Unfinished fights are discarded.</p>
+  <p>This replaces your local save. Unfinished fights are discarded.</p>
   <div class="actions">${btn('confirmImport', 'Replace save', 'primary')}${btn('close', 'Cancel')}</div>`
     );
   } catch {
-    panel('Invalid save', '<p>Choose a Back to Back story campaign export. Saves from the previous campaign are incompatible.</p>' + btn('close', 'Back'));
+    panel('Invalid save', '<p>Choose a valid Back to Back save export.</p>' + btn('close', 'Back'));
   }
 };
 function closeModal() {
@@ -409,12 +419,16 @@ function closeModal() {
 }
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
-  closeModal();
+  if (page!=='rescue') closeModal();
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b && page==='combat' && !modal.open && run.groups && !readOnly) return clickTeam(e);
   if (!b || b.disabled) return;
+  if (page==='rescue') {
+    if (b.dataset.act==='rescueOK') acknowledgeRescue();
+    return;
+  }
   const [action, ...args] = b.dataset.act.split(':');
   if (!readOnly && action === 'squad') return squadAction(...args);
   if (!readOnly && page==='combat' && !modal.open && run.groups) {
@@ -466,7 +480,7 @@ document.addEventListener('click', (e) => {
     const unlocked=args[0]==='unlocked';
     if (profile.started || profile.allUnlocked || profile.scrap || profile.bag.length || Object.keys(profile.roster).length>1) {
       panel(unlocked?'New game (all unlocked)':'New game',
-        '<p>This replaces your current campaign. Export your save first if you want to keep it.</p>'+
+        '<p>This replaces your current save. Export your save first if you want to keep it.</p>'+
         '<div class="actions">'+btn('close','Cancel')+btn('begin:'+args[0],'Start new game','primary')+'</div>');
       return;
     }
@@ -503,10 +517,10 @@ document.addEventListener('click', (e) => {
   depotAction(action, args);
 });
 document.addEventListener('keydown', (e) => {
-  if (page==='outcome') {
+  if (page==='outcome' || page==='rescue') {
     if ((e.key==='Enter' || e.code==='Space' || e.key===' ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      if (!e.repeat) acknowledgeOutcome();
+      if (!e.repeat) page==='rescue' ? acknowledgeRescue() : acknowledgeOutcome();
     }
     return;
   }

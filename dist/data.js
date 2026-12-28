@@ -46,12 +46,10 @@ function separateFollowers(squad) {
     placed.push(f);
   }
 }
-const enemyLimits = new Map([
-  [1, 60],
-  [5, 180],
-  [10, 300],
-]);
-const defaultDensity = 5;
+// 1× is the former 5× wave size and on-field limit.
+const enemyLimits = new Map([[1,180], [2,360], [5,900]]);
+const defaultDensity = 1;
+const timeLimits = [5,10];
 const timeText = (t) =>
   [Math.floor(t / 60), Math.floor(t % 60)].map((n) => String(n).padStart(2, '0')).join(':');
 const slots = ['Main', 'Side', 'Head', 'Body', 'Legs', 'Feet'];
@@ -73,8 +71,8 @@ const spells = {
     description: 'Freeze ordinary enemies across the map for 9 seconds. Mini-bosses, bosses, bullets and later arrivals are unaffected.',
   },
   mend: { name: 'Mend', role: 'Medic', cd: 60, color: '#79efbf', description: 'Human medics only. Heal every living squad by 30% of the casting squad’s max HP.' },
-  turret: { name: 'Sentry', role: 'Mechanic', cd: 10, color: '#ffc966',
-    description: 'Human mechanics only. Deploy a stationary 120 HP gun that fires five-round bursts in any direction for free. Each unlocked Sentry caster adds two slots. At capacity the oldest gun is replaced.' },
+  turret: { name: 'Sentry', cd: 10, color: '#ffc966',
+    description: 'Robots only. Deploy a stationary 120 HP gun that fires five-round bursts in any direction for free. Each unlocked Sentry caster adds two slots. At capacity the oldest gun is replaced.' },
   rush: { name: 'Rush', duration: 10, factor: 2, cd: 40, color: '#ffd374', description: 'All squads move and attack twice as fast for 10 seconds. Weapons fire freely, even on hold or out of supplies.' },
   shockwave: {
     name: 'Shockwave',
@@ -86,7 +84,7 @@ const spells = {
     description: 'One pulse per living squad clears enemy bullets within 6 tiles. It pushes visible ordinary enemies back 3 tiles and stuns them for 3 seconds. Mini-bosses and bosses are immune. Deals no damage.',
   },
 };
-const defaultMagic = { joe: 'shockwave', lin: 'turret', sana: 'mend', brick: 'barrier', tess: 'mend', vale: 'frost', flint: 'barrier', kit: 'rush', ash: 'turret' };
+const defaultMagic = { joe: 'shockwave', unit6: 'turret', sana: 'mend', brick: 'barrier', tess: 'mend', vale: 'frost', flint: 'barrier', kit: 'rush', relay: 'turret' };
 const passives = {
   joe: ['Quick draw', 'Turning 90° or more cuts both weapon timers by 0.3s. Once every 3s.'],
   lin: ['Tinkerer', 'Pistols fire 25% faster.'],
@@ -123,7 +121,8 @@ const eliteChargeBonus = 30;
 const emptyRecord = () => ({ damage: 0, kills: 0 });
 function canEquipSpell(id, key) {
   const race = people[id]?.race;
-  if (!race || race === 'Robot' || typeof key !== 'string' || !Object.hasOwn(spells, key)) return false;
+  if (!race || typeof key !== 'string' || !Object.hasOwn(spells,key)) return false;
+  if (race==='Robot' || key==='turret') return race==='Robot' && key==='turret';
   return !spells[key].role || (race === 'Human' && people[id].job === spells[key].role);
 }
 function unlockedSpell(c) {
@@ -294,7 +293,7 @@ function resupply(battle, density = 1) {
   const needs = supplyNeeds(groups.flatMap(g => g.members));
   const rates = resourceMap(() => 0);
   for (const g of groups) supplyRates(g.members,g.buffs,rates);
-  const scale = density === 10 ? 1.5 : density === 5 ? 1.25 : 1;
+  const scale = density === 5 ? 2 : density === 2 ? 1.5 : 1.25;
   const stock = supplyStock(battle), gains = [];
   for (const k of resourceKeys) {
     const r = resources[k];
@@ -348,97 +347,68 @@ function enlist(ids) {
   for (const id of fresh) profile.roster[id] = recruit(id, level);
   return fresh.map(id => people[id].name).join(' & ');
 }
+// Keep the old numeric IDs for saves, terrain, sprites and palette selection.
+// Slot 3 (the former drill) is retired and never offered for deployment.
 const maps = [
   {
-    name: 'Last Stop', task: 'boss', objective: 'Defeat the Conductor',
-    boss: 'conductor',
-    title: 'The Conductor',
-    hp: 420,
-    rescue: ['lin'],
-    loot: ['pistol', 'boots', 'shotgun', 'grenade', 'shield', 'molotov', 'knife', 'crowbar'],
-    hint: 'Flashing tracks mean a tram is coming. Lure enemies onto the rails.',
-    clear: 'The platform is clear. A distress call leads to Abandoned Hospital.',
+    name:'Last Stop', boss:'conductor', rescue:['lin'],
+    loot:['pistol','boots','shotgun','grenade','shield','molotov','knife','crowbar'],
+    hint:'Flashing tracks mean a tram is coming. Lure enemies onto the rails.',
   },
   {
-    name: 'Glass Gardens', task: 'collect', objective: 'Collect three seed cases',
-    rescue: ['moss', 'brick'],
-    loot: ['hammer', 'pants', 'smg', 'assault', 'launcher', 'sniper', 'flamer', 'autoShotgun', 'machete', 'spear'],
-    hint: 'Water slows both sides. Each seed case drains nearby beds and restores health.',
-    clear: 'The mutant settlement is safe. Follow the power line to Robot Factory.',
+    name:'Glass Gardens', boss:'conductor', rescue:['moss','brick'],
+    loot:['hammer','pants','smg','assault','launcher','sniper','flamer','autoShotgun','machete','spear'],
+    hint:'Flooded beds slow the horde. Cross the dry walkways to stay ahead.',
   },
   {
-    name: 'Survey Tower', task: 'boss', objective: 'Defeat the Surveyor',
-    boss: 'surveyor',
-    title: 'The Surveyor',
-    hp: 1550,
-    rescue: [],
-    loot: ['laser', 'sabre', 'powered', 'rpg', 'amr', 'sonic', 'mg', 'axe'],
-    hint: 'Dodge the beams or stand on a charged blue plate to absorb a strike.',
-    clear: 'Alignment stopped. A ferry crew radios from Tideworks. The rising river has cut off the coast road.',
+    name:'Survey Tower', boss:'surveyor', rescue:['relay'],
+    loot:['laser','sabre','powered','rpg','amr','sonic','mg','axe'],
+    hint:'Dodge the beams or stand on a charged blue plate to absorb a strike.',
+  },
+  null,
+  {
+    name:'Abandoned Hospital', boss:'conductor', rescue:['sana','tess'],
+    loot:['boots','vest','shotgun','machete'],
+    hint:'The ward has two approaches. Use the long central corridor for piercing shots.',
   },
   {
-    name: 'Training Ground',
-    task: 'training', objective: 'Survive for 45 seconds', duration: 45,
-    rescue: [],
-    loot: ['pistol', 'bat', 'helmet'],
-    hint: 'Move with WASD or arrows. Cross a lightning pad to sprint.',
-    clear: 'Your radio picks up Lin at Last Stop. The tram line is open.',
+    name:'Robot Factory', boss:'surveyor', rescue:['unit6','kit'],
+    loot:['laser','sabre','plate','axe'],
+    hint:'Ride the moving belts. Amber lights signal a reversal.',
   },
   {
-    name: 'Abandoned Hospital',
-    task: 'escort', objective: 'Rescue Sana', defendBus: true,
-    rescue: ['sana','tess','vale','flint','kit'],
-    loot: ['boots', 'vest', 'shotgun', 'machete'],
-    hint: 'Find Sana in the west ward. The ER is faster. The pharmacy has supplies.',
-    clear: 'Sana is aboard and the bus is safe. Flint and Kit know a route to Glass Gardens.',
+    name:'Tideworks', boss:'surveyor', rescue:['flint'],
+    loot:['sniper','launcher','spear','assault','powered','sonic'],
+    hint:'The tide alternates between banks. Cross the channels at low tide.',
   },
   {
-    name: 'Robot Factory',
-    task: 'reach', objective: 'Reach the uplink', defendBus: true,
-    rescue: ['unit6','relay','ash','slag'],
-    loot: ['laser', 'sabre', 'plate', 'axe'],
-    hint: 'Ride the moving belts to the uplink. Amber lights signal a reversal.',
-    clear: 'The bus radio has transmitted the override key. Survey Tower is open.',
+    name:'Cinder Mill', boss:'conductor', rescue:['ash','slag'],
+    loot:['hammer','plate','axe','mg','flamer','autoShotgun'],
+    hint:'Steam grates stun ordinary enemies. Watch the other lanes.',
   },
   {
-    name: 'Tideworks', task: 'pumps', objective: 'Drain both locks and reach the ferry',
-    rescue: [], loot: ['sniper','launcher','spear','assault','powered','sonic'],
-    radio: 'Lin · “The ferryman left the engine running. I can hear it from here. We just need the water low enough to drop the ramp.”',
-    hint: 'High tide slows both sides. Shut down a pump on each bank, then board the north ferry.',
-    clear: 'The ferry brings the bus across. The axle is cracked. Ash spots a working furnace upriver.',
-  },
-  {
-    name: 'Cinder Mill', task: 'hold', objective: 'Hold for 60 seconds', duration: 60, defendBus: true,
-    rescue: [], loot: ['hammer','plate','axe','mg','flamer','autoShotgun'],
-    radio: 'Ash · “Give me one minute under the bus. If you hear a whistle, that’s the boilers. Keep the big ones off me.”',
-    hint: 'Cover the bus while Ash repairs it. Steam grates stun regular enemies. Watch the other lanes.',
-    clear: 'The wheels turn again. Beyond the mill, two bells call the horde to Briar Abbey.',
-  },
-  {
-    name: 'Briar Abbey', task: 'boss', objective: 'Defeat the Thorn Saint',
-    boss: 'saint', title: 'The Thorn Saint', hp: 1800,
-    rescue: [], loot: ['amr','laser','sabre','rpg','powered','mg','axe','sonic'],
-    radio: 'Sana · “I used to hear those bells from the ward. Every time they rang, something came down the hill.”',
-    hint: 'Each golden bell calls reinforcements. Touch the bells to silence them or rush the Saint. Dodge the red circles.',
-    clear: 'The thorns release the bell ropes. For the first time in years, the Survivor Bus takes the coast road with its windows open.',
+    name:'Briar Abbey', boss:'saint', rescue:['vale'],
+    loot:['amr','laser','sabre','rpg','powered','mg','axe','sonic'],
+    hint:'Touch the two bells to stop reinforcements when the Thorn Saint attacks.',
   },
 ];
-// Campaign order is independent of the palette index.
-const chapters = [3, 0, 4, 1, 5, 2, 6, 7, 8];
-// In Survival a boss can visit any district. Its stats and title follow its identity.
-const bossMaps = new Map(maps.filter(map=>map.boss).map(map=>[map.boss,map]));
+const chapters = [0,4,1,5,2,6,7,8];
+const bossMaps = new Map([
+  ['conductor',{title:'The Conductor',hp:420}],
+  ['surveyor',{title:'The Surveyor',hp:1550}],
+  ['saint',{title:'The Thorn Saint',hp:1800}],
+]);
 const newSeed = () => 1 + Math.floor(Math.random() * 999999999);
 function mapOpen(i, p = profile) {
-  if (!maps[i]) return false;
-  const chapter = chapters.indexOf(i);
-  const previous = chapters[chapter - 1];
-  return p.allUnlocked===true || chapter === 0 ||
-    p.clears[previous] > 0;
+  const at = chapters.indexOf(i);
+  if (at<0) return false;
+  if (!at || p.allUnlocked || p.clears[i]) return true;
+  const previous=chapters[at-1];
+  return p.clears[previous]>0 || maps[previous].rescue.every(id=>p.roster[id]);
 }
 const occupiedSquads = () => profile.defensePlan.filter(p => p.ids.length).length;
-const defendsBus = (p=profile) => p.mode!=='survival' && !!maps[p.map].defendBus;
 function usesTeamDeployment() {
-  return defendsBus() || occupiedSquads()>1;
+  return occupiedSquads()>1;
 }
 function survivalRecord(index, density = profile.density) {
   return profile.survivalBest?.[density]?.[index] ?? 0;
@@ -539,8 +509,9 @@ function newProfile(allUnlocked=false) {
     roster: allUnlocked ? Object.fromEntries(Object.keys(people).map(id=>[id,unlockedRecruit(id)])) : { joe: recruit('joe') },
     bag: allUnlocked ? Object.keys(items) : [],
     scrap: 0,
-    mode: 'story',
-    map: 3,
+    mode: 'survival',
+    minutes: 5,
+    map: 0,
     survivalBest: {},
     clears: maps.map(() => 0),
     best: maps.map(() => 0),
@@ -746,24 +717,32 @@ function restoreProfile(p) {
   }
   // Validate legacy balances against their original cap before spending banked XP.
   const legacyXP = p?.xpCurve === undefined;
-  if (!valid(p,legacyXP)) throw new Error('Invalid story save');
-  p.mode ??= 'story';
+  if (p?.version===14 && p.minutes===undefined) {
+    // Old saves measured density in units of the original, smaller wave.
+    if (![undefined,1,5,10].includes(p.density) || ![undefined,'story','survival'].includes(p.mode))
+      throw new Error('Invalid game settings');
+    p.density=p.density===10 ? 2 : 1;
+    for (const c of Object.values(p.roster ?? {})) {
+      if (people[c.id]?.race==='Robot' && c.magic==null) c.magic='turret';
+      else if (c.magic==='turret' && people[c.id]?.job==='Mechanic') c.magic=null;
+    }
+    p.minutes=5;
+    p.mode='survival';
+    if (p.map===3) p.map=0;
+    delete p.otherMap;
+    if (p.run) p=depotSave(p);
+    // Old endless records and timed missions measure different things.
+    if (p.survivalBest) p.endlessBest=p.survivalBest;
+    p.survivalBest={};
+  }
+  if (!valid(p,legacyXP)) throw new Error('Invalid save');
   p.survivalBest ??= {};
   if (legacyXP) {
     for (const c of Object.values(p.roster)) applyLevels(c);
     p.xpCurve = 2;
   }
   p.settings.holdFire ??= resourceMap(() => false);
-  if (p.defenses && p.clears[4]) {
-    const lv=Math.max(1,...Object.values(p.roster).map(c=>c.lv-2));
-    for (const id of maps[4].rescue) p.roster[id] ??= recruit(id,lv);
-  }
   delete p.defenses;
-  for (const e of p.run?.enemies ?? []) {
-    if (p.run.survival || e.elite || e.boss || !isSmallEnemy(e.id)) continue;
-    e.max = enemyTypes[e.id][0];
-    e.hp = Math.min(e.hp,e.max);
-  }
   for (const g of squads) {
     if (!g) continue;
     const limit = formationRate(g.members);
@@ -831,8 +810,7 @@ function valid(p,legacyXP = false) {
   if (
     (p?.allUnlocked!==undefined && typeof p.allUnlocked!=='boolean') ||
     p?.version !== 14 || (!legacyXP && p.xpCurve !== 2) || !resourceKeys.every(k => countValue(p.supplies?.[k])) ||
-    (p.mode !== undefined && !['story','survival'].includes(p.mode)) ||
-    (p.otherMap !== undefined && (!countValue(p.otherMap) || !maps[p.otherMap])) ||
+    p.mode!=='survival' || !timeLimits.includes(p.minutes) ||
     (p.survivalBest !== undefined && (!p.survivalBest || typeof p.survivalBest !== 'object' ||
       Array.isArray(p.survivalBest) || !Object.entries(p.survivalBest).every(([density,times]) =>
         enemyLimits.has(Number(density)) && checkList(times,size)))) ||
@@ -887,7 +865,7 @@ function valid(p,legacyXP = false) {
     if (r.beacon) return false;
     const deployedMembers = r.members;
     const deployed = team(p);
-    if (!validTurrets(r,deployed,p.roster) || !validStory(r,p.map)) return false;
+    if (!validTurrets(r,deployed,p.roster) || !validMission(r,p.map)) return false;
     if (
       !(r.max > 0) ||
       (r.density !== undefined && !enemyLimits.has(r.density)) ||
@@ -960,7 +938,7 @@ function valid(p,legacyXP = false) {
           (e.lastAttacker === undefined || deployedMembers.some((m) => m.id === e.lastAttacker))
       ) ||
       !r.queue.every((q) => Object.hasOwn(enemyTypes, q.id)) ||
-      !r.drops.every((d) => pointValid(d) && ['locker', 'kit', 'perk', 'resupply'].includes(d.type)) ||
+      !r.drops.every((d) => pointValid(d) && validDrop(d)) ||
       !r.trail.every(pointValid) ||
       (r.salvos !== undefined &&
         (!Array.isArray(r.salvos) ||

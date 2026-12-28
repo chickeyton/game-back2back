@@ -22,28 +22,6 @@ function districtFloor(g,index,rect,rand) {
         rect(80,y+side*28,880,1,'#dbab71');
       }
     }
-  } else if (index===3) {
-    g.save();
-    for (let lane=-1;lane<=4;lane++) {
-      const i=lane<0?2:lane;
-      g.beginPath();
-      g.roundRect(140+i*19,183+i*19,760-i*38,674-i*38,210-i*19);
-      g.strokeStyle=lane<0 ? '#8c5245' : '#c99372';
-      g.lineWidth=lane<0 ? 80 : 2;
-      g.stroke();
-    }
-    g.restore();
-    for (let x=457;x<576;x+=8) for(let j=0;j<3;j++)
-      rect(x,183+j*8,8,8,(Math.floor(x/8)+j)%2?'#c1ae91':'#473839');
-    // Paint the short sprint straight between the two outer bends.
-    rect(140,483,760,74,'#884d418c');
-    for (const y of [483,507,531,555]) rect(140,y,760,2,'#edc29673');
-    for (const x of [260,764]) for (let j=0;j<9;j++)
-      rect(x+j%2*8,484+j*8,8,8,'#eadbb69c');
-    for (const p of sprintPads) {
-      const x=p.x*16,y=p.y*16;
-      for (let i=-2;i<=2;i++) rect(x+i*15-2,y-32,4,64,'#c4b28930');
-    }
   } else if (index===1) {
     for (let i=0;i<1400;i++) {
       const x=rand(1024),y=rand(1024);
@@ -119,36 +97,29 @@ function districtWalls(index,grid,rect,rand) {
         for(let j=0;j<3;j++) rect(a+2,b+3+j*3,11,1,'#291d29');
         rect(a+3,b+12,9,2,'#ba5c37');
       }
-    } else if (index===3) {
-      rect(a,b,16,16,'#2a2735');
-      rect(a+1,b+1,14,11,'#775244');
-      rect(a+1,b+1,14,3,(x+y)%2?'#e49957':'#d9c09c');
-      rect(a+3,b+6,10,4,'#513e40');
     }
   }
 }
-function drawPlate(g,p,sprint,remaining) {
-  const x=p.x*16,y=p.y*16,r=(sprint?sprintRadius:groundRadius)*16;
-  const color=remaining>0?'#768098':sprint?'#76ffbe':'#74e4ff';
-  const base=sprint?'#10423e':'#15375d';
+function drawPlate(g,p,remaining) {
+  const x=p.x*16,y=p.y*16,r=groundRadius*16;
+  const color=remaining>0?'#768098':'#74e4ff';
+  const base='#15375d';
   arc(g,x,y,r,'#10182e',4,0,TAU,remaining>0?'#222637dd':base+'eb');
   arc(g,x,y,r-1,color,2);
   arc(g,x,y,r-6,color+'66',1);
-  if (remaining>0) arc(g,x,y,r-1,sprint?'#76ffbe':'#74e4ff',3,-Math.PI/2,TAU*(1-remaining/(sprint?sprintRecharge:groundRecharge))-Math.PI/2);
-  const shape=sprint?[[1,-13],[9,-13],[3,-3],[10,-3],[-5,14],[-2,3],[-10,3]]:
+  if (remaining>0) arc(g,x,y,r-1,'#74e4ff',3,-Math.PI/2,TAU*(1-remaining/groundRecharge)-Math.PI/2);
+  const shape=
     [[0,-14],[12,-10],[11,3],[7,10],[0,15],[-7,10],[-11,3],[-12,-10]];
   g.beginPath();
   for (const [a,b] of shape) g.lineTo(x+a,y+b);
   g.closePath();
   g.fillStyle=color;
   g.fill();
-  if (!sprint) {
     g.fillStyle=base;
     g.fillRect(x-5,y-6,10,2);
     g.fillRect(x-2,y-5,4,13);
     g.fillRect(x-6,y+2,12,2);
     g.fillRect(x-4,y+6,8,2);
-  }
 }
 function drawBed(g,wet,t) {
   g.fillStyle=wet?'#145464':'#315639';
@@ -339,11 +310,6 @@ function drawCoast(g,index,battle,visible) {
         for(let k=-34;k<36;k+=12) rect(x+side*37-2,y+k,4,6,wet?'#7defff':'#7c998b');
       }
     }
-    if (battle && !battle.survival && battle.targets.length) {
-      g.save();g.globalAlpha=.6;
-      Art.fit(g,'ferry',ferry.x*16,ferry.y*16,32);
-      g.restore();
-    }
   } else if(index===7) {
     grates.forEach((p,i)=>{
       const x=p.x*16,y=p.y*16;
@@ -364,7 +330,7 @@ function drawCoast(g,index,battle,visible) {
         rect(u-2,v+9,4,9,'#e2ffff77');
       }
     });
-  } else if(!(battle?.survival || (!battle && profile.mode==='survival'))) {
+  } else if(index===8) {
     bells.forEach((p,i)=>{
       const x=p.x*16,y=p.y*16;
       if(!visible(x,y)) return;
@@ -383,17 +349,16 @@ function drawDistrict(g,index,battle,cx=0,cy=0) {
   if (index>=6) return drawCoast(g,index,battle,visible);
   if (index===0) {
     for(const track of tramTracks) if(visible(cx,track.y*16)) drawCrossing(g,track,battle);
-  } else if (index===3 || index===2) {
-    const pads=index===3?sprintPads:groundPads;
-    pads.forEach((p,i)=>{
-      if (visible(p.x*16,p.y*16)) drawPlate(g,p,index===3,battle?battle.district.ready[i]-battle.t:0);
+  } else if (index===2) {
+    groundPads.forEach((p,i)=>{
+      if (visible(p.x*16,p.y*16)) drawPlate(g,p,battle?battle.district.ready[i]-battle.t:0);
     });
   } else {
     for(const zone of terrainFeatures[index].features) {
       if (!visible(zone.x*16,zone.y*16)) continue;
       g.save();
       g.translate(zone.x*16,zone.y*16);
-      if (zone.case) drawBed(g,flooded(zone,battle),battle?.t||0);
+      if (zone.water) drawBed(g,true,battle?.t||0);
       else drawBelt(g,zone,battle?.t||0);
       g.restore();
     }

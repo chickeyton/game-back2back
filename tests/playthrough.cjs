@@ -26,10 +26,7 @@ function play(options) {
   function paintIcons() {}
   function showOutcome(){ page="results"; }
   function updateMagicHUD() {}
-  function selectUnit(i) {
-    run.active = i;
-    keys.clear();
-  }
+  function showRescue(){ nextRescue(); }
   save = resume = sound = () => {};
   function pilot(caseName, tick) {
     const h = hero();
@@ -62,7 +59,7 @@ function play(options) {
           return dir(side);
         }
       }
-      if (boss.state === 'cast' && boss.lines.length) {
+      if (boss.state === 'cast' && boss.lines?.length) {
         const r = distance(boss.origin, h),
           alpha = angle(boss.origin, h);
         if (boss.lines.some((t) => Math.abs(Math.sin(t - alpha)) * r < (caseName === 'advance' ? 2.6 : 1.65))) {
@@ -76,7 +73,7 @@ function play(options) {
           }
         }
       }
-      if (boss.state==='cast' && boss.circles.length) {
+      if (boss.state==='cast' && boss.circles?.length) {
         const safety=p=>Math.min(...boss.circles.map(c=>distance(c,p)));
         const choices=Array.from({length:8},(_,k)=>point(h,k*Math.PI/4,2.5))
           .filter(p=>clearLine(h,p,.35)).sort((p,q)=>safety(q)-safety(p));
@@ -90,20 +87,18 @@ function play(options) {
       if (d < (caseName === 'advance' ? 3 : 8) && Math.abs(deltaAngle(a - run.heading)) < 0.24) return;
       return dir(a);
     }
-    if (maps[profile.map].task==='hold') {
-      if (distance(h,center)>4) return toward(center);
-      const threats=run.enemies.filter(e=>clearLine(h,e)).sort((a,b)=>distance(a,center)-distance(b,center));
-      if (threats.length && Math.abs(deltaAngle(angle(h,threats[0])-run.heading))>.3) toward(threats[0]);
+    const guard=run.enemies.find(e=>e.guard && clearLine(h,e));
+    if (guard && distance(h,guard)<9) {
+      if (distance(h,guard)<2) return dir(angle(guard,h));
+      if (Math.abs(deltaAngle(angle(h,guard)-run.heading))>0.25) toward(guard);
       return;
     }
-    if (run.ward?.remaining && inWard(h)) {
-      const attacker = run.enemies.filter(e=>clearLine(h,e)).sort((a,b)=>distance(h,a)-distance(h,b))[0];
-      if (attacker && distance(h,attacker)<10 && Math.abs(deltaAngle(angle(h,attacker)-run.heading))>.22)
-        return toward(attacker);
+    const goals=run.rescue ? [run.rescue] : run.drops.filter(d=>['gear','locker','resupply'].includes(d.type));
+    if (!goals.length) {
+      const threat=nextDestination(run.enemies,h);
+      if (threat) dir(angle(h,threat)+(distance(h,threat)<3 ? Math.PI : 0));
       return;
     }
-    const optional = profile.map===8 && caseName==='react' ? bells.filter((p,i)=>run.district.bells[i]) : [];
-    const goals = optional.length ? optional : storyGoals();
     const direct = goals
       .filter((p) => distance(h,p) < 10 && clearLine(h,p,.38))
       .sort((a,b) => distance(h,a)-distance(h,b))[0];
@@ -143,7 +138,7 @@ function play(options) {
     dt = 1 / 60,
     delay = 12,
     maxRuns = 3,
-    density = 5,
+    density = 1,
   }) {
     let rnd = seed,
       log = [];
@@ -165,7 +160,7 @@ function play(options) {
     function record(name, ok, hp) {
       const row = [
         name,
-        ok ? 'pass' : 'loss',
+        ok ? 'advanced' : 'retry',
         Math.round(run.t),
         run.kills,
         hp,
@@ -179,33 +174,19 @@ function play(options) {
       profile = restoreProfile(clone(profile));
     }
     for (const map of chapters) {
-      if (!mapOpen(map)) throw Error('blocked ' + map);
+      if (!mapOpen(map)) break;
       profile.map = map;
-      if (map === 0 && side) take('joe', side);
-      if (map === 4) assignMember('lin', 0);
-      if (map === 1) {
-        assignMember('sana', 0);
-        if (gear) {
-          take('sana', 'bat');
-          take('lin', 'rifle');
-        }
-      }
-      if (map === 5) {
-        assignMember('brick', 0);
-        if (gear) {
-          take('brick', 'shield');
-          take('joe', 'helmet');
-        }
-      }
-      if (map === 2) {
-        assignMember('unit6', 0);
-        if (gear) {
-          take('unit6', 'pistol');
-          take('lin', 'vest');
-        }
-      }
       let pass = false;
       for (let i = 0; i < maxRuns && !pass; i++) {
+        for (const id of Object.keys(profile.roster))
+          if (squadOf(id)<0 && team().length<maxSquad) assignMember(id,0);
+        if (side) take('joe',side);
+        if (gear) {
+          take('joe','helmet');
+          take('lin','rifle');
+          take('brick','shield');
+          take('sana','bat');
+        }
         if (profile.supplies.ammo < 75) buyPack('ammo');
         page = 'combat';
         deploy();
@@ -214,17 +195,17 @@ function play(options) {
         fx = [];
         navTarget = -1;
         flow();
-        for (let tick = 0; page === 'combat' && run.t < 120; tick++) {
-          if (tick % delay === 0) pilot(map === 3 ? 'square' : mode, tick);
+        for (let tick = 0; page === 'combat' && run.t < run.limit+120; tick++) {
+          if (tick % delay === 0) pilot(mode,tick);
           stepGame(dt);
         }
         if (page === 'combat') finish('retreat');
-        pass = !!profile.clears[map];
+        pass = !!profile.clears[map] || maps[map].rescue.every(crew);
         record(maps[map].name, pass, controlled().hp);
       }
       if (!pass) break;
     }
-    return { log, done: profile.clears[chapters.at(-1)] > 0 };
+    return {log, done:chapters.every(i=>profile.clears[i] || maps[i].rescue.every(crew))};
   }
   return campaign(options);
 }
@@ -243,8 +224,8 @@ if (require.main === module) {
   )
     throw Error('Expected a seed, advance or react, and bat or pistol.');
   const result = simulate({ seed: Number(seed), mode, side });
-  console.log('Mission / outcome / seconds / kills / squad or Survivor Bus HP / Joe level / scrap / ammo / squad sizes');
+  console.log('Mission / outcome / seconds / kills / squad HP / Joe level / scrap / ammo / squad sizes');
   for (const row of result.log) console.log(row.join('  '));
-  console.log(result.done ? 'Campaign cleared' : 'Stopped after three attempts at the same stage');
+  console.log(result.done ? 'All districts visited' : 'Stopped after three attempts at the same stage');
 }
 module.exports = { simulate };
