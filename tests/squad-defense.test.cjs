@@ -69,7 +69,7 @@ test('an autopilot flamethrower catches a late target without charging twice in 
     withUnit(squad,()=>{volley(shooter,0);advanceShots(0.25)});
     const late=spawnAhead(5.5);
     withUnit(squad,()=>advanceShots(0.15));
-    assert.equal(initial.max-initial.hp,9);
+    assert.equal(initial.max-initial.hp,11);
     assert.equal(late.max-late.hp,3);
     assert.equal(run.cargo.fuel.spent,1);
     assert.ok(valid(profile));
@@ -77,7 +77,7 @@ test('an autopilot flamethrower catches a late target without charging twice in 
     run=profile.run;
     withUnit(run.groups[1],()=>advanceShots(0.05));
     assert.equal(run.groups[1].salvos.length,0);
-    assert.equal(run.groups[1].members[0].records[0].damage,12);
+    assert.equal(run.groups[1].members[0].records[0].damage,14);
   `);
 });
 test('an autopilot Molotov keeps burning in Survival across a save and credits the correct squad',()=>{

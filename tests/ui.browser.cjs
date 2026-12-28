@@ -923,7 +923,7 @@ test('a pickup on the same tick as a lethal hit cannot revive a squad or skip de
 
 test('both durations reach the boss and all-squad death takes priority during pickup',async t=>{
   const {p,click}=await session(t);
-  for(const minutes of [5,10]){
+  for(const minutes of [3,5]){
     await p.evaluate(minutes=>{
       profile=newProfile(true);profile.settings.muted=true;profile.minutes=minutes;
       deploy();stopFrames();run.t=run.limit-0.01;run.wave=run.limit/10;
@@ -963,13 +963,14 @@ test('the Depot offers eight survival maps and side-by-side density and timer ch
   assert.equal(await p.locator('[data-act^="map:"]').count(),8);
   assert.equal(await p.locator('[data-act="map:3"],[data-act^="mode:"]').count(),0);
   assert.deepEqual(await p.locator('[data-act^="density:"]').allTextContents(),['1×','2×','5×']);
+  assert.deepEqual(await p.locator('[data-act^="minutes:"]').allTextContents(),['3 min','5 min']);
   for(const index of [0,4,1,5,2,6,7,8]){
     await click('map:'+index);
     assert.ok(await p.evaluate(()=>$('layout').getContext('2d').getImageData(0,0,512,512).data.some(x=>x)));
   }
-  await click('minutes:10');await click('density:5');
+  await click('minutes:3');await click('density:5');
   await p.reload();await p.waitForSelector('#logo');await click('depot');
-  assert.ok(await p.evaluate(()=>profile.map===8 && profile.minutes===10 && profile.density===5));
+  assert.ok(await p.evaluate(()=>profile.map===8 && profile.minutes===3 && profile.density===5));
   for(const [width,height] of [[320,568],[568,320],[768,1024],[960,540],[1280,720],[1920,1080]]){
     await p.setViewportSize({width,height});
     const fits=await p.evaluate(()=>[...document.querySelectorAll('.density button,.deployment .primary')].every(b=>{

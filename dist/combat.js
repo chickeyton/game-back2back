@@ -1395,11 +1395,14 @@ function sprayHits(jet,w,enemies) {
   const interval = w.sprayDuration / w.sprayTicks;
   const age = w.sprayDuration - jet.sprayLeft;
   const hits = [], pulse = {...w,damage:jet.damage / w.sprayTicks};
+  const sustained = {...pulse,damage:pulse.damage * w.sustainedMultiplier};
   // Older in-flight jets already dealt full damage to everyone in struck.
   jet.nextHeat ??= {};
   for (const e of enemies) {
     if (e.hp <= 0 || e.state === 'spawn' || origin.struck.includes(e.uid)) continue;
+    // Each target builds heat separately. Missing a pulse resets its bonus.
     let next = jet.nextHeat[e.uid] ?? age;
+    let hitWeapon = jet.nextHeat[e.uid] === undefined ? pulse : sustained;
     if (next > age + 1e-9 || next >= w.sprayDuration - 1e-9) continue;
     if ((e.x-origin.x)**2 + (e.y-origin.y)**2 > reach2 ||
         Math.abs(deltaAngle(angle(origin,e)-origin.a)) > half + 1e-9 || !clearLine(origin,e)) {
@@ -1408,7 +1411,8 @@ function sprayHits(jet,w,enemies) {
       continue;
     }
     while (next <= age + 1e-9 && next < w.sprayDuration - 1e-9) {
-      hits.push({e,w:pulse});
+      hits.push({e,w:hitWeapon});
+      hitWeapon = sustained;
       next += interval;
     }
     jet.nextHeat[e.uid] = next;

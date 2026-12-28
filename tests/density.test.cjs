@@ -62,11 +62,16 @@ test('missing density cannot silently disable timed enemy waves after import',()
 
 test('time and density persist, older settings migrate and bad options fail',()=>{
   game(`
-    profile.minutes=10; profile.density=2;
+    assert.deepEqual(timeLimits,[3,5]);
+    const previous=newProfile(true);
+    previous.minutes=10;
+    const migrated=restoreProfile(clone(previous));
+    assert.deepEqual(migrated,{...previous,minutes:5});
+    profile.minutes=3; profile.density=2;
     deploy();waves();
     const saved=restoreProfile(clone(profile));
     assert.equal(saved.run.queue.length,19);
-    assert.equal(saved.run.limit,600);
+    assert.equal(saved.run.limit,180);
     saved.run.density=999;
     assert.throws(()=>restoreProfile(saved));
     for(const d of [1,5,10]){

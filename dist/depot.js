@@ -54,7 +54,8 @@ function itemDescription(k, c) {
   if (w.burnRadius) details.push('Over cover · ' + w.burnRadius + '-tile fire radius · hits every ' +
     w.burnInterval + 's for ' + w.burnDuration + 's');
   if (w.cone) {
-    details[0] = Number((v.damage / w.sprayTicks).toFixed(1)) + ' DMG per tick';
+    const tick=v.damage / w.sprayTicks;
+    details[0] = Math.round(tick) + ' DMG first hit · ' + Math.round(tick*w.sustainedMultiplier) + ' DMG per follow-up';
     details.push(w.cone + '° spray · hits every ' + (w.sprayDuration / w.sprayTicks).toFixed(2) +
       's for ' + w.sprayDuration + 's · no ground fire');
   }
@@ -321,7 +322,7 @@ const weaponNotes = {
   rifle:'Piercing shots', sniper:'Long-range precision', amr:'Heavy piercing shots',
   shotgun:'Close-range knockback', autoShotgun:'Rapid knockback',
   grenade:'Lob over cover', launcher:'Explodes on landing', rpg:'Explodes on impact',
-  molotov:'Lingering ground fire', flamer:'Continuous flame cone',
+  molotov:'Lingering ground fire', flamer:'More damage on sustained hits',
   laser:'Instant beam', sonic:'Panic without damage', shield:'Blocks charges',
   pistol:'All-direction backup', bat:'Wide push', crowbar:'Strong push',
   knife:'Quick strikes', machete:'Wide slash', spear:'Long, narrow thrust',

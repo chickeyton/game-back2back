@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Increased full flamethrower spray damage from 9 to 11 per enemy. The first hit deals 3 damage and each consecutive hit deals 4.
+- Changed the boss timer choices to 3 and 5 minutes. Saves set to 10 minutes now use 5 minutes.
 - Moved the first rescue across the northern tracks at Last Stop.
 - Rescue guards now pursue nearby squads and return to their posts when the squads withdraw. They drop med kits. Other mini-bosses and final bosses still drop gear.
 - Each gear pickup pauses combat and shows the item before play continues.

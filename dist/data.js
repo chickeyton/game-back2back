@@ -49,7 +49,7 @@ function separateFollowers(squad) {
 // 1× is the former 5× wave size and on-field limit.
 const enemyLimits = new Map([[1,180], [2,360], [5,900]]);
 const defaultDensity = 1;
-const timeLimits = [5,10];
+const timeLimits = [3,5];
 const timeText = (t) =>
   [Math.floor(t / 60), Math.floor(t % 60)].map((n) => String(n).padStart(2, '0')).join(':');
 const slots = ['Main', 'Side', 'Head', 'Body', 'Legs', 'Feet'];
@@ -210,6 +210,7 @@ weapon('molotov', 'Molotov cocktail', 'incendiary', 300, {
 });
 weapon('flamer', 'Flamethrower', 'incendiary', 330, {
   family: 2, dmg: 9, cd: 0.135, range: 6, spread: 3, cone: 60, sprayDuration: 0.45, sprayTicks: 3,
+  sustainedMultiplier: 4/3,
 });
 weapon('laser', 'Laser carbine', 'energyRanged', 365, { dmg: 24, cd: 0.34, range: 11, spread: 2 });
 weapon('sonic', 'Sonic emitter', 'sonic', 150, { dmg: 0, cd: 3.2, range: 9, spread: 3, wave: 48, panic: 1.4 });
@@ -735,6 +736,8 @@ function restoreProfile(p) {
     if (p.survivalBest) p.endlessBest=p.survivalBest;
     p.survivalBest={};
   }
+  // Preserve Depot progress when loading a save with the retired timer.
+  if (p?.version===14 && p.minutes===10) p.minutes=5;
   if (!valid(p,legacyXP)) throw new Error('Invalid save');
   p.survivalBest ??= {};
   if (legacyXP) {

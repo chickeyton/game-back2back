@@ -116,7 +116,7 @@ test('Aim shortens the delay between flamethrower sprays without changing an act
     const cooldown=0.135/(1+hero().attrs.aim/200);
     assert.ok(Math.abs(hero().timers[0]-cooldown)<1e-9);
     assert.equal(run.salvos[0].sprayLeft,0.45);
-    for(const [dt,damage] of [[0.149,3],[0.001,6],[0.149,6],[0.001,9],[0.15,9]]){
+    for(const [dt,damage] of [[0.149,3],[0.001,7],[0.149,7],[0.001,11],[0.15,11]]){
       advanceShots(dt);
       assert.equal(e.max-e.hp,damage);
     }
@@ -140,22 +140,22 @@ test('a six-tile jet pulses on every exposed enemy for 0.45s and resumes between
     assert.equal(run.salvos[0].sprayLeft,0.45);
     assert.equal(run.salvos[0].burnAge,undefined);
     advanceShots(0.20);
-    assert.deepEqual(run.enemies.map(e=>e.hp),[174,174,180,174,180,180]);
+    assert.deepEqual(run.enemies.map(e=>e.hp),[173,173,180,173,180,180]);
     profile=restoreProfile(clone(profile));
     run=profile.run;
     run.enemies[4].x=hero().x+5.9;
     advanceShots(0.24);
-    assert.deepEqual(run.enemies.map(e=>e.hp),[171,171,180,171,177,180]);
+    assert.deepEqual(run.enemies.map(e=>e.hp),[169,169,180,169,177,180]);
     assert.equal(profile.supplies.fuel,149);
     const late=enemy(5);
     advanceShots(0.01);
     assert.equal(late.hp,180);
     assert.equal(run.salvos.length,0);
     volley(hero(),0.15);
-    assert.equal(run.enemies[0].hp,168);
+    assert.equal(run.enemies[0].hp,166);
     assert.equal(hero().training[2].pts,56);
     advanceShots(3);
-    assert.equal(run.enemies[0].hp,162);
+    assert.equal(run.enemies[0].hp,158);
     assert.equal(run.salvos.length,0);
   `);
 });
@@ -182,14 +182,14 @@ test('leaving a jet or stepping behind cover stops damage without banking missed
     dodging.y+=4;
     walls[32*64+36]=1;
     advanceShots(0.15);
-    assert.deepEqual(run.enemies.map(e=>e.hp),[174,177,177]);
+    assert.deepEqual(run.enemies.map(e=>e.hp),[173,177,177]);
     dodging.y-=4;
     advanceShots(0.01);
-    assert.deepEqual(run.enemies.map(e=>e.hp),[174,174,177]);
+    assert.deepEqual(run.enemies.map(e=>e.hp),[173,174,177]);
     advanceShots(0.14);
-    assert.deepEqual(run.enemies.map(e=>e.hp),[171,174,177]);
+    assert.deepEqual(run.enemies.map(e=>e.hp),[169,174,177]);
     advanceShots(0.01);
-    assert.deepEqual(run.enemies.map(e=>e.hp),[171,171,177]);
+    assert.deepEqual(run.enemies.map(e=>e.hp),[169,170,177]);
     advanceShots(0.15);
     assert.equal(run.salvos.length,0);
     assert.equal(hero().training[2].pts,28);
