@@ -28,7 +28,7 @@ function squadStrip() {
   return `<div class="squadStrip" role="group" aria-label="Choose squad for deployment">${labels}
     <div class="squadTools">${empty >= 0 ? btn('squad:create:' + empty,'+ Create squad','green') : ''}
     ${occupiedSquads() > 1 ? btn('squad:disband:' + active,'Disband squad','danger') : ''}</div></div>
-    <p class="squadRule">${squadName()} leads. All squads deploy and follow you unless they’re guarding the bus.</p>`;
+    <p class="squadRule">${squadName()} leads. All squads deploy. The others follow the squad you control.</p>`;
 }
 
 function createSquadPanel(i) {

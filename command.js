@@ -23,30 +23,9 @@ function updateSquadDock() {
     button.querySelector('b').textContent=text;
     button.querySelector('em').style.width=100*g.hp/g.max+'%';
   }
-  const bus=run.beacon;
-  if (!bus) return;
-  const status=$('busStatus');
-  status.textContent='Defend the bus · '+bus.hp+'/'+bus.max;
-  status.classList.toggle('danger',bus.hp<=bus.max*0.35 || bus.hitUntil>run.t);
 }
-function busHealth(g,bus,x,y,width) {
-  const ratio=clamp(bus.hp/bus.max,0,1);
-  g.fillStyle='#100f21';
-  g.fillRect(x-width/2-1,y-1,width+2,7);
-  g.fillStyle='#542d41';
-  g.fillRect(x-width/2,y,width,5);
-  g.fillStyle=ratio<0.3 ? '#ff685b' : '#78ffe1';
-  g.fillRect(x-width/2,y,Math.ceil(width*ratio),5);
-}
-
 function drawTeams(g,cx,cy,teams) {
   squadHits=[];
-  const bus=run.beacon;
-  if (bus) {
-    const color=bus.hp<90 || bus.hitUntil>run.t ? '#ff735c' : '#78ffe1';
-    label(g,'SURVIVOR BUS',512,486,color,11);
-    busHealth(g,bus,512,528,48);
-  }
   for (const team of teams) {
     const h=team.members[0],x=Math.round(h.x*16),y=Math.round(h.y*16);
     if (x<cx-20 || x>cx+660 || y<cy-20 || y>cy+380) continue;

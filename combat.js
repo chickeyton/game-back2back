@@ -14,29 +14,9 @@ const enemyTypes = {
   brood: [65, 1.45, 0.56, 20],
   moth: [42, 2.65, 0.41, 19],
 };
-const specialists = ['blister', 'ironback', 'moth', 'brood', 'stitcher'];
 const blastRadius = 2.2, fuseTime = 1.25, mendRange = 5;
 const crossWindup = 1.8;
 const biteDamage = { stray: 10, ironback: 19, brood: 12, stitcher: 6 };
-// Rotate replacements independently of combat rolls, preserving wave counts.
-function waveEnemy(index, pack, ordinal) {
-  // The first two tower waves meet the squad in a narrow lane. Keep the crowd
-  // size, but avoid stacking a firing line of Quills behind the boss encounter.
-  if (maps[profile.map].boss === 'surveyor' && run.wave < 2 && enemyIds[index] === 'quill' && pack % 2)
-    return 'stray';
-  if (index || ordinal || pack % 4 || maps[profile.map].task === 'training') return enemyIds[index];
-  const start = profile.map === 0 ? 3 : maps[profile.map].task === 'escort' ? 1 : 0;
-  if (run.wave < start) return 'stray';
-  const offset = profile.map * 2;
-  return specialists[(offset + run.wave - start + pack / 4) % specialists.length];
-}
-const waveCounts = [
-  [3, 0, 0, 0, 0],
-  [3, 1, 1, 0, 0],
-  [3, 2, 1, 1, 0],
-  [4, 2, 1, 1, 1],
-];
-const enemyIds = Object.keys(enemyTypes);
 const isSmallEnemy = id => id === 'stray' || id === 'skitter';
 let walls,
   navTarget = -1,
@@ -52,12 +32,9 @@ const missionKills = () => run.groups ? run.groups.reduce((n,g)=>n+(g?.kills ?? 
 const survivorRadius = 0.3;
 const hitRadius = f => f.turret ? 0.52 : survivorRadius;
 function enemyTarget(e) {
-  if (run.beacon && e.raider && !run.members.some(f => f !== run.beacon && distance(f, e) < 2))
-    return run.beacon;
   let nearest = null,
     best = Infinity;
   for (const f of run.members) {
-    if (f===run.beacon && !e.raider && distance(f,e)>2) continue;
     const d = (e.x - f.x) ** 2 + (e.y - f.y) ** 2;
     if ((!f.turret || f.hp > 0) && (d < best || (f.turret && d === best)) && clearLine(e, f)) {
       nearest = f;
@@ -65,7 +42,7 @@ function enemyTarget(e) {
     }
   }
   // The shared navigation field leads around obstacles until a survivor comes into view.
-  return nearest ?? (e.raider ? run.beacon : hero());
+  return nearest ?? hero();
 }
 const point = (p, a, d) => ({ x: p.x + Math.cos(a) * d, y: p.y + Math.sin(a) * d });
 function random() {
@@ -245,7 +222,7 @@ function chargeStep(e, dt) {
     if (entry > moved) continue;
     const impact = { x: start.x + dx * entry, y: start.y + dy * entry };
     if (!clearLine(impact, f)) continue;
-    const guard = !f.turret && f !== run.beacon && !!items[crew(f.id).gear[0]]?.shield && f.attrs.strength >= strength;
+    const guard = !f.turret && !!items[crew(f.id).gear[0]]?.shield && f.attrs.strength >= strength;
     contacts.push({ f, entry, impact, guard });
   }
   contacts.sort((a, b) => a.entry - b.entry || b.guard - a.guard);
@@ -300,11 +277,47 @@ function enemiesStep(dt) {
     }
   }
 }
+// A squad can draw guards out of the rescue area. Leave a margin between
+// engaging and disengaging so they don't turn around on every step.
+const guardEngageRange=14, guardReturnRange=18;
+const guardRoutes=new WeakMap();
+function guardPatrol(e,dt) {
+  if (!e.post || !run.rescue || (e.state==='spawn' && e.timer>dt)) return false;
+  const range=e.engaged ? guardReturnRange : guardEngageRange;
+  e.engaged=run.members.some(f=>!f.turret && distance(f,run.rescue)<=range);
+  if (e.engaged) return false;
+  if (e.state!=='walk') setState(e,'walk',0);
+  e.double=false;
+  e.strafeUntil=0;
+  e.approached=false;
+  e.flank=null;
+  if (distance(e,e.post)<0.001) return true;
+  // A charge can take a guard around a corner. Route back to its own post
+  // without changing the navigation field used by the rest of the horde.
+  let route=guardRoutes.get(e.post);
+  if (!route) {
+    route=new Int16Array(nav.length);
+    fillDistances(route,Math.floor(e.post.x)+64*Math.floor(e.post.y));
+    guardRoutes.set(e.post,route);
+  }
+  pursue(e,e.speed*dt,e.post,walkEnemy,route);
+  return true;
+}
+// Two-tile cells exceed the maximum contact distance. Insert each previous
+// enemy after it moves so even dashes and early returns use current positions.
+const crowdCell=e=>Math.floor(e.x/2)+34*Math.floor(e.y/2)+35;
+const adjacentCells=[-35,-34,-33,-1,0,1,33,34,35];
 function advanceEnemies(dt) {
   let detonated = false;
+  const crowd=[];
   for (let i = 0; i < run.enemies.length; i++) {
+    if (i) {
+      const previous=run.enemies[i-1];
+      (crowd[crowdCell(previous)] ??= []).push(previous);
+    }
     const e = run.enemies[i];
     e.flash -= dt;
+    if (guardPatrol(e,dt)) continue;
     if (e.frozenUntil > run.t) continue;
     if (e.panic) {
       if (e.panic.until > run.t) {
@@ -418,15 +431,17 @@ function advanceEnemies(dt) {
       continue;
     }
     approach(e, h, d, dt);
-    for (let j = 0; j < i; j++) {
-      const other = run.enemies[j],
-        dx = e.x - other.x,
-        dy = e.y - other.y,
-        separation = (e.radius + other.radius) * 0.9,
-        squared = dx * dx + dy * dy;
-      if (squared > 0.000001 && squared < separation * separation) {
-        const push = (dt * 0.8) / Math.sqrt(squared);
-        slide(e, dx * push, dy * push);
+    const cell=crowdCell(e);
+    for (const delta of adjacentCells) {
+      const bucket=crowd[cell+delta];
+      if (!bucket) continue;
+      for (const other of bucket) {
+        const dx=e.x-other.x, dy=e.y-other.y;
+        const separation=(e.radius+other.radius)*0.9, squared=dx*dx+dy*dy;
+        if (squared>0.000001 && squared<separation*separation) {
+          const push=dt*0.8/Math.sqrt(squared);
+          slide(e,dx*push,dy*push);
+        }
       }
     }
   }
@@ -633,20 +648,17 @@ function stepSquad(dt, input) {
   if (run.shockwaveUntil<=run.t+1e-9) run.shockwaveUntil=0;
 }
 function stepGame(dt) {
+  const lootStart=run.loot.length;
   fx = fx.filter((v) => (v.life -= dt) > 0);
   const previous = run.t;
   if (run.groups) run.t+=dt;
   else stepSquad(dt);
-  if (!run.survival && maps[profile.map].task === 'training' && !profile.clears[profile.map] && run.hintUntil <= run.t) {
-    if (previous < 10 && run.t >= 10 && crew(hero().id).gear[0] === 'rifle') say('Turn to line up targets. A rifle round can hit two Strays.',3);
-    if (previous < 35 && run.t >= 35) say('Ten seconds left. Keep an escape lane open!',2.5);
-  }
   if (Math.floor(run.t / 30) > Math.floor(previous / 30)) dropSupplies();
   waves();
   stepDistrict();
-  collect();
   if (run.groups) stepTeams(dt);
   else {
+    collect();
     for (const m of run.members) volley(m, dt);
     advanceShots(dt);
     stepTurrets(dt);
@@ -654,12 +666,13 @@ function stepGame(dt) {
     enemiesStep(dt);
     resolveIncoming();
   }
-  const lost = run.groups ? run.beacon?.hp===0 || !liveUnits().length : run.hp<=0;
-  if (!lost) stepMission(dt);
-  if (lost || run.won) {
-    finish(lost ? 'defeat' : 'win');
-    return;
-  }
+  const lost = run.groups ? !liveUnits().length : run.hp<=0;
+  const rescued=lost ? null : stepMission();
+  const outcome=lost ? 'defeat' : run.won ? 'win' : null;
+  // Finish the tick before pausing, so every squad can collect and take hits.
+  if (rescued || run.loot.length>lootStart)
+    showPickups(rescued,run.loot.slice(lootStart),outcome);
+  else if (outcome) finish(outcome);
 }
 // Only one fight can own the clock. All missions advance in steps of at most 1/60s.
 function stopFrames() {
@@ -755,8 +768,7 @@ function pausePanel() {
     `<div class="row"><h3>${maps[profile.map].name}</h3><h3>${timeText(run.t)}</h3></div>
  ${leadershipPanel(hero().id, true)}
  <p class="green">${missionProgress()}</p>
- ${run.beacon ? '<p>Defend the bus · '+run.beacon.hp+' / 300 HP</p>' : ''}
- ${run.groups ? '<p>Switch with &lt; or &gt; or click a squad. Other squads '+(run.beacon?'guard the bus':'follow you')+', fight and cast spells automatically.</p>' : ''}
+ ${run.groups ? '<p>Switch with &lt; or &gt; or click a squad. Other squads follow you, fight and cast spells automatically.</p>' : ''}
  <p>${run.density}× enemies · ${run.enemies.length} on the field · ${missionKills()} kills</p>
  <p>${run.scrap} scrap · ${run.loot.length} items stored</p>
  ${supplyReport(run)}
@@ -800,7 +812,7 @@ function awardExperience(f, share) {
     gains = [];
   c.xp += share;
   applyLevels(c);
-  if (before < magicUnlockLevel && c.lv >= magicUnlockLevel && people[c.id].race !== 'Robot')
+  if (before < magicUnlockLevel && c.lv >= magicUnlockLevel)
     gains.push(c.magic ? spells[c.magic].name + ' unlocked' : 'Magic unlocked');
   f.training.forEach((s, i) => {
     if (s.rank > c.skills[i].rank)
@@ -818,18 +830,11 @@ function retryHint(map) {
     const r = resources[blocked.w.resource];
     return r.name + ' is on hold. Press ' + r.hotkey + ' in combat to allow fire.';
   }
-  if (map.task === 'training')
-    return 'Try a wide loop. Turn to shoot down a clear lane, then move before the pack closes in.';
   if (run.cause==='tram') return 'Wait off the rails while the signals flash. Cross just behind the tram.';
   if (map.boss === 'conductor' && run.bossPhase)
     return 'Step sideways off the red line. Turn back and shoot while the Conductor recovers.';
   if (map.boss === 'surveyor' && run.bossPhase)
     return 'Step diagonally out of the cross. Below half health, watch for a second, rotated strike.';
-  if (map.task === 'escort') {
-    if (run.escorting) return 'Follow the HOME arrow with the escort squad. Keep one weapon covering your rear.';
-    if (run.ward?.remaining) return 'Watch both ward entrances. Stay inside while Sana opens the shutter.';
-    if (!run.ward) return 'Find Sana at the SOS marker and escort her to the start.';
-  }
   return map.hint;
 }
 function finish(outcome) {
@@ -838,11 +843,8 @@ function finish(outcome) {
   page = 'outcome';
   keys.clear();
   stopFrames();
-  const win = !run.survival && outcome === 'win',
-    index = profile.map,
-    map = maps[index],
-    first = !profile.clears[index];
-  const arrivals = win ? enlist(map.rescue) : '';
+  const win = outcome==='win', index=profile.map, map=maps[index];
+  const arrivals=run.rescued.map(id=>people[id].name).join(' & ');
   const previousBest = survivalRecord(index,run.density);
   if (run.survival) {
     const times = profile.survivalBest[run.density] ??= maps.map(()=>0);
@@ -873,36 +875,28 @@ function finish(outcome) {
   profile.run = null;
   save();
   selected = team()[0].id;
-  const breached=run.beacon?.hp===0;
-  const heading = run.survival ? 'Survival · Wave ' + Math.max(1,run.wave) : win ? 'Mission complete' : outcome === 'defeat' ? (breached ? 'Survivor Bus lost' : run.groups ? 'All squads down' : 'Squad down') : 'Back at base';
+  const heading=win ? 'Mission completed' : outcome==='defeat' ? 'Mission failed' : 'Back at base';
   const nextChapter = win ? chapters[chapters.indexOf(index) + 1] : undefined;
-  const source = map.boss && run.cause === map.boss ? map.title.replace(/^The /,'the ') :
+  const source = run.cause === map.boss ? bossMaps.get(map.boss).title.replace(/^The /,'the ') :
     ({tram:'a passing tram',ox:'a Bell ox',moth:'a Dart moth',brood:'a Brood carrier',ironback:'an Ironback'})[run.cause] ||
     (Object.hasOwn(enemyTypes,run.cause) ? 'a ' + run.cause : 'a monster');
-  const result = run.survival ? (outcome === 'defeat' ? 'Squad down. ' : 'Squad withdrawn. ') + 'XP, scrap and permanent gear kept.'
-    : win ? first ? map.clear : 'District clear.'
-    : breached && map.task==='hold' ? 'The bus was destroyed. Cover the four lanes and intercept the armored raider before it reaches the repair bay.'
-    : breached ? 'The bus was destroyed. Leave a squad covering the approaches while another completes the mission.'
-    : outcome==='defeat' && run.groups ? 'All squads are down. Your survivors and equipment are safe.'
-    : outcome === 'defeat' ? 'Squad HP depleted. ' + people[run.lastHit]?.name +
-      ' took the final hit from ' + source + '. Your squad and gear are safe.'
-    : 'Your squad has returned safely.';
+  const result = (win ? bossMaps.get(map.boss).title+' defeated. ' : outcome==='defeat' ?
+    'All squads are down. ' : 'Squads withdrawn. ')+'Rescues, XP, scrap and collected gear kept.';
   const report = `<section class="depot"><div class="bar"><h1>${heading}</h1>${btn('title', 'Main menu')}</div>
  <div class="work"><div class="grid debriefGrid">
- <div class="panel"><h2>${map.name} · ${run.density}× enemies</h2><div class="stats">${stat(run.survival ? 'Survived' : 'Time', timeText(run.t))}${stat('Kills', missionKills())}${stat('Scrap', '+' + run.scrap)}</div>
- <h3 class="${win ? 'green' : 'gold'}">${run.survival ?
-   (run.t > previousBest ? 'New best' : 'Best time') + ' · ' + timeText(survivalRecord(index,run.density)) : map.objective}</h3>
+ <div class="panel"><h2>${map.name} · ${run.density}× enemies</h2><div class="stats">${stat('Survived', timeText(run.t))}${stat('Kills', missionKills())}${stat('Scrap', '+' + run.scrap)}</div>
+ <h3 class="${win ? 'green' : 'gold'}">Wave ${run.wave} · ${run.limit/60} min</h3>
  <p>${result}</p>
- ${!run.survival && outcome === 'defeat' ? '<div class="trait">' + retryHint(map) + '</div>' : ''}
+ ${outcome === 'defeat' ? '<div class="trait">' + retryHint(map) + '</div>' : ''}
  ${supplyReport(run)}
  ${arrivals ? '<p class="green">' + arrivals + ' joined the reserve.</p>' : ''}
  ${run.loot.map((k) => `<div class="group">${portrait(k)}${items[k].name}</div>`).join('')}
- </div><div class="debriefRight">${run.survival ? '' : debriefChoice()}<div class="panel"><h2>Combat report</h2>
+ </div><div class="debriefRight">${debriefChoice()}<div class="panel"><h2>Combat report</h2>
  ${xpReport}
  ${promoted.length ? '<h3>Level up</h3><p class="green">'+promoted.join(' · ')+'</p>' : ''}
  <h3>Weapons used</h3>${weaponTable(deployed)}</div></div></div></div>
- <div class="bar footer">${btn('depot:maps', 'Map list')}<div class="group">${btn('play', 'Replay')}${btn('depot', 'Refit squad', nextChapter === undefined ? 'primary' : '')}${nextChapter === undefined ? '' : btn('nextChapter', 'Next chapter', 'primary')}</div></div></section>`;
-  showOutcome({outcome,win,breached,map,source,report});
+ <div class="bar footer">${btn('depot:maps', 'Map list')}<div class="group">${btn('play', 'Replay')}${btn('depot', 'Refit squad', nextChapter === undefined ? 'primary' : '')}${nextChapter === undefined ? '' : btn('nextChapter', 'Next map', 'primary')}</div></div></section>`;
+  showOutcome({outcome,win,map,source,report});
 }
 function towards(p, dest, step, r = 0.25) {
   const d = distance(p, dest);
@@ -915,11 +909,11 @@ function towards(p, dest, step, r = 0.25) {
 function walkEnemy(p,dest,step) {
   return towards(p,dest,step*terrainRate(p,dest.x-p.x,dest.y-p.y,false));
 }
-function pursue(p, step, target = hero(), move = towards) {
+function pursue(p, step, target = hero(), move = towards, field = nav) {
   const i = Math.floor(p.x) + 64 * Math.floor(p.y);
-  if (clearLine(p, target, run.beacon ? 0.3 : 0) && move(p, target, step)) return;
+  if (clearLine(p, target, field===nav ? 0 : 0.26) && move(p, target, step)) return;
   let best = i;
-  for (const j of [i - 64, i + 64, i - 1, i + 1]) if (nav[j] >= 0 && nav[j] < nav[best]) best = j;
+  for (const j of [i - 64, i + 64, i - 1, i + 1]) if (field[j] >= 0 && field[j] < field[best]) best = j;
   move(p, { x: (best % 64) + 0.5, y: Math.floor(best / 64) + 0.5 }, step);
 }
 function freeSpot(origin, a, lo, hi, draw = random) {
@@ -939,7 +933,7 @@ function say(msg, duration = 2.4) {
   run.hint = msg;
   run.hintUntil = run.t + duration;
 }
-function createSquad(squad) {
+function createSquad(squad, origin = center) {
   const info = summary(squad);
   return {
     heading: 0,
@@ -955,8 +949,8 @@ function createSquad(squad) {
     members: squad.map((p) => ({
       ...p,
       offset: { x: p.x, y: p.y },
-      x: 32 + p.x,
-      y: 32 + p.y,
+      x: origin.x + p.x,
+      y: origin.y + p.y,
       timers: [0, 0],
       shots: [0, 0],
       records: [emptyRecord(), emptyRecord()],
@@ -980,14 +974,15 @@ function createSquad(squad) {
 }
 function deploy() {
   if (profile.run) return resume();
+  if (!maps[profile.map]) profile.map=chapters[0];
   profile.started = true;
   run = profile.run = {
     t: 0,
     seed: newSeed(),
     density: profile.density,
     wave: 0,
-    survival: profile.mode === 'survival',
-    ...(usesTeamDeployment() ? deployTeams() : createSquad(team())),
+    survival:true, limit:profile.minutes*60, bossPhase:false, lootUntil:null,
+    ...(usesTeamDeployment() ? deployTeams() : createSquad(team(),storyPoints(profile.map,'S')[0])),
     enemies: [],
     bullets: [],
     drops: [],
@@ -999,7 +994,7 @@ function deploy() {
     queue: [],
   };
   run.cargo = supplyLog();
-  setupStory();
+  setupSurvival();
   walls = terrain(profile.map,run);
   save();
   resume();
@@ -1097,12 +1092,6 @@ function attackMember(f, raw, origin, source) {
     f.hitUntil=run.t+0.25;
     effect('number',f,{label:'−'+damage,color:'#ffb469'},0.5);
     if (!f.hp) effect('burst',f,{color:'#ffbf54'},0.35);
-    return;
-  }
-  if (f === run.beacon) {
-    f.hp = Math.max(0, f.hp - raw);
-    f.hitUntil = run.t + 0.25;
-    effect('number', f, { label: '−' + raw, color: '#ff715c' }, 0.6);
     return;
   }
   const squad = run.groups?.[f.unit] ?? run;
@@ -1406,11 +1395,14 @@ function sprayHits(jet,w,enemies) {
   const interval = w.sprayDuration / w.sprayTicks;
   const age = w.sprayDuration - jet.sprayLeft;
   const hits = [], pulse = {...w,damage:jet.damage / w.sprayTicks};
+  const sustained = {...pulse,damage:pulse.damage * w.sustainedMultiplier};
   // Older in-flight jets already dealt full damage to everyone in struck.
   jet.nextHeat ??= {};
   for (const e of enemies) {
     if (e.hp <= 0 || e.state === 'spawn' || origin.struck.includes(e.uid)) continue;
+    // Each target builds heat separately. Missing a pulse resets its bonus.
     let next = jet.nextHeat[e.uid] ?? age;
+    let hitWeapon = jet.nextHeat[e.uid] === undefined ? pulse : sustained;
     if (next > age + 1e-9 || next >= w.sprayDuration - 1e-9) continue;
     if ((e.x-origin.x)**2 + (e.y-origin.y)**2 > reach2 ||
         Math.abs(deltaAngle(angle(origin,e)-origin.a)) > half + 1e-9 || !clearLine(origin,e)) {
@@ -1419,7 +1411,8 @@ function sprayHits(jet,w,enemies) {
       continue;
     }
     while (next <= age + 1e-9 && next < w.sprayDuration - 1e-9) {
-      hits.push({e,w:pulse});
+      hits.push({e,w:hitWeapon});
+      hitWeapon = sustained;
       next += interval;
     }
     jet.nextHeat[e.uid] = next;
@@ -1598,8 +1591,7 @@ function spawn(id, p, elite = false, boss = false, summon = false) {
   const tier = [0, 1, 2, 0, 0, 1, 2, 2, 2][profile.map];
   const size = run.groups ? Math.max(...run.groups.map(g=>g?.members.length||0)) : run.members.length;
   const squadPercent = 100 + Math.round(100 * enemyHpPerFollower) * (size - 1);
-  // Story keeps small targets within one assault rifle hit. Survival scales every type.
-  const growth = run.survival ? Math.max(0,run.wave-1) : 0;
+  const growth = run.survival ? Math.max(0,(run.wave ?? 1)-1) : 0;
   const baseHP = !elite && !boss && isSmallEnemy(id) ? hp
     : Math.ceil((hp * (boss ? 1 : 1 + tier * 0.5) * squadPercent) / 100) * (elite ? 3 : 1);
   const max = baseHP + Math.ceil(growth * Math.max(1,baseHP * 0.08));
@@ -1623,34 +1615,32 @@ function spawn(id, p, elite = false, boss = false, summon = false) {
 }
 const survivalMix = ['quill','blister','moth','brood','ironback','ox','stitcher','scribe'];
 const survivalElites = ['quill','ironback','ox','scribe','brood'];
-function survivalThreat(wave, start, cap) {
-  const boss = wave%10===0 && !run.enemies.some(e=>e.boss);
-  const id = boss ? (wave%20===0 ? 'surveyor' : 'conductor')
-    : survivalElites[Math.floor(wave/10)%survivalElites.length];
-  // At capacity a distant ordinary enemy transforms, preserving every existing
-  // boss, elite and earned drop. Give the player space to react.
-  let pos;
-  if (run.enemies.length >= cap) {
-    let farthest=0, index=-1;
-    run.enemies.forEach((e,i)=>{
-      if (e.boss || e.elite || e.hp<=0) return;
-      const d=distance(hero(),e);
-      if (d>farthest) { farthest=d; index=i; }
-    });
-    if (index<0) return;
-    const [old]=run.enemies.splice(index,1);
-    if (farthest>=12) pos={x:old.x,y:old.y};
-  }
-  spawn(id,pos ?? freeSpot(hero(),start,13,17),!boss,boss);
+// Reserve space for mandatory encounters without discarding an elite or its loot.
+function makeRoomForThreat() {
+  if (run.enemies.length<enemyLimits.get(run.density)) return true;
+  let farthest=-1,index=-1;
+  run.enemies.forEach((e,i)=>{
+    if (e.boss || e.elite || e.hp<=0) return;
+    const d=distance(hero(),e);
+    if (d>farthest) { farthest=d; index=i; }
+  });
+  if (index<0) return false;
+  run.enemies.splice(index,1);
+  return true;
+}
+function survivalThreat(wave,start,boss=false) {
+  if (!makeRoomForThreat() && !boss) return;
+  const id = boss ? maps[profile.map].boss : survivalElites[(wave/5-1)%survivalElites.length];
+  spawn(id,boss ? freeSpot(hero(),start,7,10) : freeSpot(hero(),start,13,17),!boss,boss);
   sound('warning');
   say('Wave ' + wave + ' · ' + (boss ? bossMaps.get(id).title : 'Elite approaching'));
 }
 function survivalWave() {
   const wave = ++run.wave;
   const cap = enemyLimits.get(run.density);
-  const size = Math.min(cap,(wave + 1) * run.density);
+  const size = Math.min(cap,(wave + 1) * 5 * run.density);
   const start = random() * TAU;
-  if (wave % 5 === 0) survivalThreat(wave,start,cap);
+  if (wave % 5 === 0) survivalThreat(wave,start);
   // Spread arrivals over six seconds. At capacity, miss a spawn instead of
   // accumulating a backlog that would be released all at once after a kill.
   const types = Math.min(survivalMix.length,wave-2);
@@ -1661,56 +1651,18 @@ function survivalWave() {
   }
 }
 function waves() {
-  const map = maps[profile.map];
-  if (run.survival) {
-    if (run.t >= run.wave * 10) survivalWave();
-  } else if (run.t >= run.wave * 10) {
-    const counts = waveCounts[map.task === 'training' ? 0 : Math.min(3, Math.floor(run.wave / 6))].slice();
-    if (profile.map === 1 || profile.map>=6) counts[1]++;
-    if (map.task==='hold') {
-      // Space out firing lines for a lone squad covering all four entrances.
-      if (run.wave===4 || (run.wave===3 && liveUnits().length>1)) counts[2]++;
-      if (run.wave===5) say('Ten seconds left. Keep the bus clear!',2.5);
-    }
-    if (profile.map === 2) {
-      counts[0]++;
-      counts[2]++;
-    }
-    // Give the first two lessons space. Keep the density setting meaningful at each stage.
-    if (map.task === 'training') counts[0] = [1, 2, 2, 3, 3][run.wave] ?? 3;
-    if (map.boss === 'conductor' && run.wave === 0) counts[0] = 2;
-    if (run.bossPhase) {
-      counts.fill(0);
-      counts[0] = profile.map === 0 ? 1 : 2;
-    }
-    const start = random() * TAU;
-    // Repeat the whole mix so specialists still get a turn when a crowd fills the map.
-    const size = counts.reduce((sum, n) => sum + n, 0) * run.density;
-    const spacing = run.density === 1 ? 0.31 : Math.min(0.18, 6 / size);
-    let n = 0;
-    for (let pack = 0; pack < run.density; pack++) {
-      counts.forEach((count, i) => {
-        for (let j = 0; j < count; j++)
-          run.queue.push({
-            t: run.t + n++ * spacing,
-            id: waveEnemy(i, pack, j),
-            a: start + random() * Math.PI * 1.43,
-          });
-      });
-    }
-    if (map.task !== 'training' && (run.wave === 6 || run.wave === 12)) {
-      spawn(run.wave === 6 ? 'quill' : 'ox', freeSpot(hero(), start, 15, 20), true);
-      sound('warning');
-      say('Elite approaching');
-    }
-    run.wave++;
+  if (run.bossPhase || run.lootUntil) return;
+  if (run.t+1e-8>=run.limit) {
+    run.queue.length=0;
+    run.bossPhase=true;
+    survivalThreat(run.wave,random()*TAU,true);
+    return;
   }
+  if (run.t+1e-8 >= run.wave*10) survivalWave();
   while (run.queue.length && run.queue[0].t <= run.t) {
     const q = run.queue.shift();
     if (run.enemies.length < enemyLimits.get(run.density)) {
-      // The first pair demonstrate forward fire and rifle penetration in the open east lane.
-      const demo = !run.survival && map.task === 'training' && run.wave === 1 && run.nextId <= 2;
-      spawn(q.id, demo ? {x:center.x + (run.nextId === 1 ? 8 : 11), y:center.y} : freeSpot(hero(), q.a, 15, 21));
+      spawn(q.id,freeSpot(hero(), q.a, 15, 21));
     }
   }
 
@@ -1724,17 +1676,17 @@ function dropsAndKills() {
       if (e.id === 'brood' && !e.scorched) broods.push(e);
       run.kills++;
       if (e.elite || e.boss) {
-        // Keep the item for debrief, even if the squad falls on the same tick.
-        const key = choose(maps[profile.map].loot);
-        run.loot.push(key);
-        say(items[key].name + ' stored • Equip at depot');
-        sound('loot');
-        if (e.boss && !run.survival) {
-          run.won = true;
-          continue;
-        }
+        run.drops.push({x:e.x,y:e.y,type:'kit'});
         run.scrap += 15;
-        run.drops.push({ x: e.x, y: e.y, type: 'kit' });
+        if (e.guard) continue;
+        const key=choose(maps[profile.map].loot);
+        run.drops.push({x:e.x,y:e.y,type:'gear',key,final:e.boss});
+        if (e.boss) {
+          run.lootUntil=run.t+10;
+          run.queue.length=0;
+          say('Boss defeated · Collect gear and stay alive for 10 seconds',4);
+          sound('success');
+        } else say(items[key].name+' dropped · Move over it to collect');
         continue;
       }
       run.ordinary++;
@@ -1786,7 +1738,9 @@ function collect() {
   run.drops = run.drops.filter((d) => {
     const owner=squads.find(g=>canCollect(g,d,0.8+g.buffs[5]));
     if (!owner) return true;
-    if (d.type === 'resupply') {
+    if (d.type==='gear') {
+      run.loot.push(d.key);
+    } else if (d.type === 'resupply') {
       say(resupply(run, run.density), 3);
     } else if (d.type === 'locker') {
       run.scrap += lockerScrap;
@@ -1796,7 +1750,7 @@ function collect() {
       say(perks[d.index][0] + ' • ' + perks[d.index][2]);
     } else {
       const healed = run.groups ? withUnit(owner,()=>healSquad(15)) : healSquad(15);
-      say(healed ? 'Repair kit • +' + healed + ' HP' : 'Already at full HP');
+      say(healed ? 'Med kit • +' + healed + ' HP' : 'Already at full HP');
     }
     sound('loot');
     return false;

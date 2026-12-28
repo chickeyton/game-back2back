@@ -19,26 +19,17 @@ function makeUnit(p, unit) {
   }
   return g;
 }
-
-function busPost(unit) {
-  const posts=profile.map===4
-    ? [[32.5,27.5,-Math.PI/2],[37.5,32.5,0],[27.5,32.5,Math.PI]]
-    : [[32.5,27.5,-Math.PI/2],[37.5,32.5,0],[32.5,37.5,Math.PI/2]];
-  const [x,y,heading]=posts[(unit-profile.activeSquad+3)%3];
-  return {x,y,heading};
-}
 function deployTeams() {
-  const active=profile.activeSquad, guard=defendsBus();
+  const active=profile.activeSquad;
   const origin=storyPoints(profile.map,'S')[0];
   const groups=profile.defensePlan.map((post,unit)=>{
     if (!post.ids.length) return null;
-    return makeUnit({...post,...(guard ? busPost(unit) : {...origin,heading:0})},unit);
+    return makeUnit({...post,...origin,heading:0},unit);
   });
   const field={groups,active,heading:groups[active].heading};
-  if (guard) return {...field,raid:0,beacon:{...center,id:'beacon',hp:300,max:300,hitUntil:0}};
   // Each maze has a different set of open lanes. Fit the entire formation
   // before placing it, so nobody starts inside a wall or another squad.
-  const grid=terrain(profile.map,{survival:profile.mode==='survival',district:districtState(profile.map)});
+  const grid=terrain(profile.map);
   const placed=[groups[active]];
   for(const g of groups) {
     if (!g || g.unit===active) continue;
@@ -67,7 +58,6 @@ function withUnit(g,action) {
   g.bullets=world.bullets;
   g.cargo=world.cargo;
   g.district=world.district;
-  g.targets=world.targets;
   g.survival=world.survival;
   g.seed=world.seed;
   try {
@@ -85,7 +75,6 @@ function withUnit(g,action) {
     delete g.bullets;
     delete g.cargo;
     delete g.district;
-    delete g.targets;
     delete g.survival;
     delete g.seed;
     run=world;
@@ -111,30 +100,14 @@ function cycleTeam(direction) {
     if (run.groups[i]?.hp) return switchTeam(i);
   }
 }
-function raidBus() {
-  // A short grace period and spaced attacks allow a single squad to make a
-  // rescue run. Additional teams attract attacks from more than one entrance.
-  const count=run.groups.filter(Boolean).length;
-  if (run.t < (count===1 ? 12 : 3)+run.raid*(count===1 ? 12 : 8)) return;
-  const mill=profile.map===7;
-  const entrances=mill ? [[32,13],[51,32],[32,51],[13,32]] : profile.map===4 ? [[47,32],[32,44],[32,15]] : [[44,32],[32,39],[27,28]];
-  for(let i=0;i<Math.max(1,count-1);i++) {
-    if(run.enemies.length>=enemyLimits.get(run.density)) break;
-    const [x,y]=entrances[(run.raid+i)%entrances.length];
-    const elite=mill && run.raid===2 && i===0;
-    const raider=spawn(elite?'ironback':run.raid%3===2?'skitter':'stray',{x,y},elite);
-    if (elite) say('Armored raider! It can cross the steam.',3);
-    raider.raider=true;
-  }
-  run.raid++;
-}
 function stepTeams(dt) {
   const living=liveUnits();
-  if (run.beacon) raidBus();
   // Synchronize all clocks first. A spell cast by the last squad must apply
   // to the first squad's weapons and incoming damage on this very tick.
   const inputs=living.map(g=>g===activeUnit() ? movementInput() : pilotInput(g));
   living.forEach((g,i)=>withUnit(g,()=>stepSquad(dt,inputs[i])));
+  // Test contact at the new positions, including the final tick before extraction.
+  collect();
   living.forEach((g,i)=>{
     if (g!==activeUnit() && !(g.autoReady>g.t)) withUnit(g,()=>autoCast(living,inputs[i]));
   });
@@ -148,32 +121,25 @@ function stepTeams(dt) {
   // Resolve every projectile and charge once, in physical contact order.
   flow();
   run.members=living.flatMap(g=>g.members);
-  if (run.beacon) run.members.push(run.beacon);
   try { enemiesStep(dt); } finally { delete run.members; }
   for(const squad of living) withUnit(squad,resolveIncoming);
-  if (run.beacon?.hp===0 || !liveUnits().length) return;
+  if (!liveUnits().length) return;
   if (!activeUnit().hp) cycleTeam(1);
 }
 
 function validTeamMission(p) {
   const b=p.run, plan=p.defensePlan;
-  if (!!b.beacon!==defendsBus(p)) return false;
-  if (b.beacon && (!countValue(b.raid) ||
-      b.beacon?.id!=='beacon' || b.beacon.x!==center.x || b.beacon.y!==center.y ||
-      b.beacon.max!==300 || !(b.beacon.hp>0 && b.beacon.hp<=300))) return false;
-  if (!validStory(b,p.map) || !enemyLimits.has(b.density) ||
+  if (!validMission(b,p.map) || !enemyLimits.has(b.density) ||
       !Array.isArray(b.groups) || b.groups.length!==plan.length ||
       ![0,1,2].includes(b.active) || !(b.groups[b.active]?.hp>0) ||
       ![b.wave,b.kills,b.ordinary,b.scrap,b.nextId,b.seed].every(countValue) ||
       !Number.isFinite(b.t) || b.t<0 ||
       !Array.isArray(b.loot) || !b.loot.every(k=>Object.hasOwn(items,k)) ||
-      !Array.isArray(b.drops) || !b.drops.every(d=>pointValid(d) && ['locker','kit','perk','resupply'].includes(d.type)) ||
+      !Array.isArray(b.drops) || !b.drops.every(d=>pointValid(d) && validDrop(d)) ||
       !Array.isArray(b.queue) || !b.queue.every(q=>Object.hasOwn(enemyTypes,q.id)) ||
       !Array.isArray(b.enemies) || !b.enemies.every(e=>pointValid(e) && validPanic(e) &&
         (e.boss ? (b.survival ? bossMaps.has(e.id) : maps[p.map].boss===e.id) : Object.hasOwn(enemyTypes,e.id)) && Number.isFinite(e.hp) && (e.dashHits==null || Array.isArray(e.dashHits))) ||
       !Array.isArray(b.bullets) || !b.bullets.every(v=>pointValid(v) && Number.isFinite(v.angle))) return false;
-  if (b.escorting && (!b.groups[b.escortUnit] ||
-      (b.groups[b.escortUnit].hp>0 ? b.stranded!=null : !pointValid(b.stranded)))) return false;
   return b.groups.every((g,i)=>plan[i].ids.length ? validUnit(g,i,plan,p.roster) : g===null);
 }
 function validUnit(g,i,plan,roster) {

@@ -2,17 +2,14 @@
 const ctx = $('field').getContext('2d');
 const backdrops = [];
 function backdrop(index, openArena = false, battle) {
-  const legacy = !openArena && originalWard(index,battle);
-  const prior = !openArena && previousDistrict(index,battle);
-  const district = !openArena && !prior && index !== 4;
-  const key = openArena ? 'arena' + index : legacy ? 'oldWard' : prior ? 'old'+index : index;
+  const district = !openArena && index !== 4;
+  const key = openArena ? 'arena' + index : index;
   if (backdrops[key]) return backdrops[key];
   const image = document.createElement('canvas');
   image.width = image.height = 1024;
   const g = image.getContext('2d'),
     grid = openArena ? [] : terrain(index,battle);
-  const hospital = !openArena && index === 4 && !legacy;
-  if (hospital) setShutter(grid,true);
+  const hospital = !openArena && index === 4;
   let seed = 3829 + index;
   const rand = (n) => {
     seed = (seed * 16807) % 2147483647;
@@ -290,7 +287,7 @@ function setupHUD() {
  <div id="magicBar">${magicBar()}</div><div id="combo"></div>
  </div>
  <div class="hudBottom"><div class="hud" id="hint"></div>
- <div class="hud${run.beacon?' busGoals':''}" id="objective">${run.beacon?'<span id="busStatus"></span><span id="primaryGoal"></span>':''}</div><div class="hud" id="buffs"></div>
+ <div class="hud" id="objective"></div><div class="hud" id="buffs"></div>
  <div class="hud" id="boss"></div>
  ${run.groups?squadDock():''}${squadHealthBar(run.groups?callSigns[run.active]:'Squad')}</div></div>`;
   paintIcons();
@@ -304,7 +301,7 @@ function updateHUD() {
   } else updateMagicHUD();
   updateSupplyMeter(run,'supplyHUD');
   updateSquadHealth(controlled());
-  $('clock').textContent = timeText(run.t);
+  $('clock').textContent = run.bossPhase && !run.lootUntil ? 'BOSS' : missionClock();
   let combo;
   for (let i = fx.length - 1; i >= 0; i--) {
     if (fx[i].type === 'combo') {
@@ -319,8 +316,7 @@ function updateHUD() {
   $('boss').innerHTML = boss
     ? `${bossMaps.get(boss.id).title}<div class="health"><i style="width:${(100 * boss.hp) / boss.max}%"></i></div>`
     : '';
-  if (run.beacon) $('primaryGoal').textContent=missionProgress();
-  else $('objective').textContent=missionProgress();
+  $('objective').textContent=missionProgress();
   $('buffs').textContent = controlled().buffs
     .map((v, i) => (v ? perks[i][0].replaceAll(' ', '\u00a0') + '\u00a0×' + v : ''))
     .filter(Boolean)
@@ -425,8 +421,7 @@ function drawHeading(g, x, y, heading, scale = 1) {
   g.fill();
   g.restore();
 }
-// Medical signage and equipment are baked into the floor plan. Only the
-// moving shutter and the ward's rescue timer need to be painted each frame.
+// Medical signage and equipment are baked into the floor plan.
 function hospitalArt(g,rect) {
   const ink='#101728', steel='#587283', pale='#afcbd1', mint='#65ebc1', coral='#ff796e';
   function cross(x,y,color) {
@@ -479,43 +474,6 @@ function hospitalArt(g,rect) {
     rect(x,y,7,4,ink);
     rect(x,y,3,4,'#d5a45d');
   }
-}
-function drawShutter(g,open) {
-  const x=shutter.x*16, y=shutter.y*16, h=shutter.height*16;
-  const r=(dx,dy,w,height,color)=>{g.fillStyle=color;g.fillRect(x+dx,y+dy,w,height)};
-  g.save();
-  if (!open) {
-    r(-3,0,22,h,'#0e1727');
-    for (let i=2;i<h-2;i+=6) {
-      r(-1,i,18,5,'#627689');
-      r(0,i,16,1,'#afbdbe');
-      r(6,i,4,5,'#485265');
-    }
-    r(1,h/2-7,14,14,'#18172a');
-    r(4,h/2-1,8,6,'#ffa27e');
-    r(5,h/2-5,6,5,'#ffa27e');
-    r(6,h/2-4,4,3,'#18172a');
-  }
-  for (const cap of [-4,h-5]) {
-    r(-6,cap,28,10,'#121b2d');
-    r(-3,cap+2,22,5,open?'#65ffbf':'#ff635c');
-  }
-  label(g,open?'OPEN':'LOCKED',x+8,y-10,open?'#7effc5':'#ffa995',11);
-  g.restore();
-}
-function drawWard(g) {
-  drawShutter(g,run.escorting);
-  if (!run.ward.remaining) return;
-  const inside = inWard(hero());
-  g.save();
-  g.fillStyle=inside?'#6affa412':'#ff805013';
-  g.fillRect(80,400,160,240);
-  g.strokeStyle=inside?'#79ffcb':'#ff9c75';
-  g.lineWidth=1.5;
-  g.strokeRect(81,401,158,238);
-  const x=run.targets[0].x*16, y=run.targets[0].y*16;
-  arc(g,x,y,22,g.strokeStyle,3,-Math.PI/2,TAU*(1-run.ward.remaining/wardDuration)-Math.PI/2);
-  g.restore();
 }
 // Intersect the leader-to-target ray with the HUD bounds. At the edge of a
 // map the camera stops scrolling, so its center can be far from the leader.
@@ -575,11 +533,8 @@ function render() {
   g.save();
   g.translate(-cx, -cy);
   g.drawImage(backdrop(profile.map,false,run), 0, 0);
-  if (run.ward) drawWard(g);
   if (run.district) drawDistrict(g,profile.map,run,cx,cy);
   const pulse = Math.sin(run.t * 4);
-  if (run.escorting) arc(g,512,512,30+pulse,'#74ffe0bb',2);
-  if (run.beacon) Art.bus(g,512,509,54,run.t,run.beacon.hitUntil>run.t);
   function marker(p, color, txt) {
     const x = p.x * 16,
       y = p.y * 16;
@@ -603,24 +558,22 @@ function render() {
       label(g, txt, mx, my + (my-cy>280 ? -12 : 17), color, 11);
     }
   }
-  const map = maps[profile.map];
-  const goals = run.bossPhase ? [] : storyGoals();
-  const next = nextDestination(goals,h);
-  const boarding=map.task==='pumps' && !run.targets.length;
-  const text = boarding ? 'FERRY' : run.stranded ? 'SANA' : run.escorting ? 'HOME' : run.ward?.remaining ? 'SANA' : storyMarker[map.task];
-  const color = map.task==='boss' ? '#ff9074' : '#ffd16e';
-  for (const p of goals) {
-    if (!run.escorting) arc(g,p.x*16,p.y*16,17+pulse*2,color,1.5,0,TAU,color+'22');
-    if (!run.escorting || run.stranded) Art.fit(g,boarding?'ferry':storyArt(map),p.x*16,p.y*16,28,false,frame);
-    if (!run.escorting || !run.beacon || run.stranded) label(g,text,p.x*16,p.y*16-23,color,13);
-  }
+  const rescue=run.rescue;
+  const gear=run.drops.filter(d=>d.type==='gear');
+  const nearest=gear.find(d=>d.final) ?? nextDestination(gear,h);
   for (const d of run.drops) {
     const x = d.x * 16,
       y = d.y * 16,
       bob = Math.round(pulse * 1.5);
     const color = d.type === 'locker' ? '#ffca61' : d.type === 'perk' ? '#cc94ff' : '#75ffd8';
+    if (d.type==='gear') {
+      arc(g,x,y,13+pulse*2,'#ffd16e',1.5,0,TAU,'#261b10df');
+      Art.fit(g,d.key,x,y+bob,19);
+      label(g,items[d.key].name,x,y-18,'#ffd16e',11);
+      continue;
+    }
     shadowAt(g, x, y + 5, 9);
-    Art.fit(g, d.type === 'kit' ? 'repairKit' : d.type, x, y + bob, 17, false, frame);
+    Art.fit(g, d.type === 'kit' ? 'medKit' : d.type, x, y + bob, 17, false, frame);
     if (d.type === 'resupply') {
       label(g, 'RESUPPLY', x, y - 13, '#78fce7', 12);
       if (!d.pharmacy) marker(d, '#78fce7', 'REFILL');
@@ -628,24 +581,19 @@ function render() {
       label(g, '+' + lockerScrap + ' scrap', x, y - 13, color, 11);
     }
   }
-  if (run.escorting && !run.stranded) {
-    const escort=run.groups?.[run.escortUnit] ?? run;
-    const p=escort.trail[8] || escort.trail.at(-1) || escort.members[0];
-    Art.draw(g,'sana',p.x*16,p.y*16,13,escort.face,frame);
-  }
   const teams=run.groups ? liveUnits() : [run];
   const salvos=run.groups ? teams.flatMap(s=>s.salvos) : run.salvos;
   drawFireLayer(g,salvos);
   drawEnemies(g,h,frame,cx,cy,marker);
   if (run.groups) {
     for (const squad of teams) withUnit(squad,()=>drawSquad(g,frame));
-    if (run.beacon && (!run.escorting || run.stranded)) marker(run.beacon,'#77ffcb','BUS');
   } else drawSquad(g,frame);
   drawHeading(g, Math.round(h.x * 16), Math.round(h.y * 16), controlled().heading);
   drawProjectiles(g,salvos);
   if (run.groups) drawTeams(g,cx,cy,teams);
   drawHealingLabels(g,teams,cy);
-  if (next) marker(next,color,text);
+  if (rescue) Art.draw(g,rescue.id,rescue.x*16,rescue.y*16,17,false,frame);
+  if (nearest) marker(nearest,'#ffd16e','GEAR');
   g.restore();
   if (controlled().iframes > 0.3 && profile.settings.flash) {
     g.strokeStyle = '#ff513888';
@@ -728,7 +676,7 @@ function drawSquad(g, frame) {
   }
   for (const t of run.turrets) drawTurret(g,t);
   const h = hero(), pulse = Math.sin(run.t * 4);
-  const cross = (run.bossPhase || run.survival) && run.enemies.find(e => e.id === 'surveyor' && e.state === 'cast');
+  const cross = run.enemies.find(e => e.id === 'surveyor' && e.state === 'cast');
   for (const f of [...run.members].reverse()) {
     const x = Math.round(f.x * 16),
       y = Math.round(f.y * 16);

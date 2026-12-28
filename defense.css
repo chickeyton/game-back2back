@@ -40,15 +40,11 @@
 #squadDock [aria-pressed=false]:enabled { opacity:.72 }
 #squadDock button:enabled:hover { background:#354156 }
 #squadDock button:disabled { opacity:.55 }
-#busStatus { color:var(--mint); white-space:nowrap }
-#busStatus.danger { color:#ff805f }
-#objective.busGoals { flex-direction:column; gap:.15em; align-items:start; text-align:left; font-size:min(1em,1.83vw,3.24dvh) }
 @media(max-aspect-ratio:6/5) {
   #squadDock { width:30%; font-size:clamp(11px,2.45vw,20px) }
   #squadDock .switchRow button { padding:.1em .4em }
   .hudBottom:has(#squadDock) { grid-template-columns:65% 35% }
   #squadDock ~ #hpbox { grid-area:4/1 }
-  #objective.busGoals { grid-area:3/1; font-size:.92em }
   .hudBottom:has(#squadDock) #hint { grid-area:1/1; max-width:100% }
 }
 

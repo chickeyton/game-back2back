@@ -54,7 +54,8 @@ function itemDescription(k, c) {
   if (w.burnRadius) details.push('Over cover · ' + w.burnRadius + '-tile fire radius · hits every ' +
     w.burnInterval + 's for ' + w.burnDuration + 's');
   if (w.cone) {
-    details[0] = Number((v.damage / w.sprayTicks).toFixed(1)) + ' DMG per tick';
+    const tick=v.damage / w.sprayTicks;
+    details[0] = Math.round(tick) + ' DMG first hit · ' + Math.round(tick*w.sustainedMultiplier) + ' DMG per follow-up';
     details.push(w.cone + '° spray · hits every ' + (w.sprayDuration / w.sprayTicks).toFixed(2) +
       's for ' + w.sprayDuration + 's · no ground fire');
   }
@@ -90,7 +91,7 @@ function characterPanel(c) {
     p = people[c.id];
   const spell = spells[unlockedSpell(c)];
   const [trait, benefit] = passives[c.id];
-  const magicLabel = spell ? icon(c.magic) + spell.name : p.race === 'Robot' ? 'Unavailable' : c.lv < magicUnlockLevel ? '' : 'None';
+  const magicLabel = spell ? icon(c.magic) + spell.name : c.lv < magicUnlockLevel ? '' : 'None';
   const progress = c.lv === 10 ? 100 : (100 * c.xp) / (xpUnits * xpCost(c.lv));
   return `<div class="panel"><div class="group">${portrait(c.id)}<div class="flex"><h2>${p.name}</h2><small>${p.race} · ${p.job}</small></div><h3 class="gold">Lv ${c.lv}</h3></div>
  <div><small>${c.lv === 10 ? 'Max level' : Number((c.xp / xpUnits).toFixed(2)) + ' / ' + xpCost(c.lv) + ' XP'}</small><span class="progress"><i style="width:${progress}%"></i></span></div>
@@ -106,7 +107,7 @@ function characterPanel(c) {
      );
    })
    .join('')}</div>
- <div class="abilityRow">${btn('magic', '<small>Magic</small><span style="color:' + (spell?.color || 'inherit') + '">' + magicLabel + '</span>', 'magicSlot', p.race === 'Robot')}
+ <div class="abilityRow">${btn('magic', '<small>Magic</small><span style="color:' + (spell?.color || 'inherit') + '">' + magicLabel + '</span>', 'magicSlot')}
  ${btn('skills', 'Weapon skills')}</div>${c.tech ? `<small>${techniques[c.tech.index][0]} · ${items[c.tech.key].name}</small>` : ''}</div>`;
 }
 function squadUI() {
@@ -117,7 +118,7 @@ function squadUI() {
   return `${squadStrip()}<section class="grid squadGrid">
  <div class="panel rosterPanel"><div class="row"><h2>${squadName()}</h2><span class="chip">${team().length} / ${maxSquad}</span></div>
  <div class="stack rosterList">${roster.map(rosterCard).join('')}</div>
- ${Object.keys(profile.roster).length === 1 ? '<p class="meta">Defeat the Conductor at Last Stop to recruit Lin, your first follower.</p>' : ''}
+ ${Object.keys(profile.roster).length === 1 ? '<p class="meta">At Last Stop, head right, then north across the tracks to find the first survivor.</p>' : ''}
  <div class="stack">${member === 0 ? '' : (member < 0 ? '' : btn('lead', 'Make leader')) + btn('toggle', member < 0 ? from ? 'Move from ' + from : 'Add follower' : 'Send to reserve', '', member < 0 && team().length >= maxSquad)}</div></div>
  <div class="panel"><div class="row"><h2>Formation</h2><span class="chip" id="aimLabel"></span></div>
  ${leadershipPanel(team()[0].id, true)}
@@ -261,48 +262,35 @@ function formation() {
   draw();
 }
 function mapsUI() {
-  const survival = profile.mode === 'survival';
-  const record = index => survivalRecord(index) ? 'Best · ' + timeText(survivalRecord(index)) : 'No time yet';
-  const i = profile.map, map = maps[i], chapter = chapters.indexOf(i);
-  const next = chapters[chapter + 1], recruits=map.rescue;
-  const routes = chapters.map((key,k) => {
-    const row = maps[key], open = mapOpen(key), previous = chapters[k - 1];
-    const status = !open
-      ? 'Clear ' + maps[previous].name
-      : survival ? record(key)
-      : profile.clears[key] ? 'Cleared · ' + timeText(profile.best[key]) : row.objective+(row.defendBus?' + defend bus':'');
-    return `<button class="route ${key === i ? 'chosen' : ''}" data-act="map:${key}" ${open ? '' : 'disabled'}>
-      <span class="routeNo">${!survival && profile.clears[key] ? '✓' : String(k + 1).padStart(2, '0')}</span>
+  const i=profile.map, map=maps[i], boss=bossMaps.get(map.boss);
+  const routes=chapters.map((key,k)=>{
+    const row=maps[key], open=mapOpen(key);
+    const found=row.rescue.filter(crew).length;
+    const status=open ? found+' / '+row.rescue.length+' rescued'+(profile.clears[key] ? ' · Cleared' : '') :
+      'After '+maps[chapters[k-1]].name;
+    return `<button class="route ${key===i?'chosen':''}" data-act="map:${key}" ${open?'':'disabled'}>
+      <span class="routeNo">${profile.clears[key]?'✓':String(k+1).padStart(2,'0')}</span>
       <span>${row.name}<small>${status}</small></span></button>`;
   }).join('');
+  const next=map.rescue.find(id=>!crew(id));
   return `<section class="mapBoard">
-    <div class="panel routes">
-      <div class="gameModes" role="group" aria-label="Game mode">
-        ${['story','survival'].map(mode => `<button data-act="mode:${mode}" aria-pressed="${(mode==='survival')===survival}"
-          class="${(mode==='survival')===survival ? 'selected' : ''}">${mode==='story'?'Story':'Survival'}</button>`).join('')}
-      </div>${routes}
-    </div>
+    <div class="panel routes"><h2>Survival</h2>${routes}</div>
     <div class="panel survey">
-      <div class="row"><h2>${map.name}</h2><small class="green">${survival ? 'SURVIVAL' : 'CHAPTER 0' + (chapter + 1)}</small></div>
-      <div class="overview"><canvas width="512" height="512" id="layout" aria-label="Map preview with starting point"></canvas></div>
-      <p>${survival ? 'Waves arrive every 10 seconds. Each brings more enemies with more health.' : map.hint}</p>
+      <div class="row"><h2>${map.name}</h2><small class="green">${profile.minutes} MIN · ${profile.density}×</small></div>
+      <div class="overview"><canvas width="512" height="512" id="layout" aria-label="Map preview with start and next rescue"></canvas></div>
+      <p>${map.hint}</p>
     </div>
     <div class="panel briefing">
-      ${survival ? `
-      <small>Endless waves</small>
-      <div class="group">${portrait(team()[0].id)}<h2>Outlast the horde</h2></div>
-      <p>${usesTeamDeployment() ? squadName()+' leads. Other squads follow and defend themselves. Switch with &lt; / &gt; or click a squad.' : squadName()+' deploys. Create more squads to bring them along.'}</p>
-      <div class="trait"><h3 class="gold">${record(i)}</h3>${map.name} · ${profile.density}× enemies</div>
-      <p>Watch for mini-bosses every 5 waves and bosses every 10. They drop permanent gear. Keep gear and XP even on defeat.</p>` : `
-      <small>Mission briefing</small>
-      <div class="group">${portrait(storyArt(map))}<h2>${map.objective}</h2></div>
-      ${map.defendBus ? '<div class="group green">'+portrait('survivorBus')+'<h2>Defend the bus</h2></div><small>All squads deploy. Switch with &lt; / &gt; or click a squad. Guards intercept threats and return to their posts.</small>' : occupiedSquads()>1 ? '<small>'+squadName()+' leads. Other squads follow and fight. Switch with &lt; / &gt; or click a squad.</small>' : ''}
-      ${map.radio ? '<p>'+map.radio+'</p>' : ''}
-      ${recruits.length ? '<hr><small>Survivors on clear</small><div class="actions">' + recruits.map(id => `<span class="group ${crew(id) ? 'green' : ''}">${portrait(id)}${people[id].name}${crew(id) ? ' ✓' : ''}</span>`).join('') + '</div>' : ''}
-      <div class="trait"><h3 class="gold">${profile.clears[i] ? 'Cleared' : 'First clear'}</h3>${profile.allUnlocked ? 'All maps unlocked. Earn 50 scrap per clear.' : next !== undefined ? 'Open ' + maps[next].name + '.' : 'Finish the campaign.'}</div>`}
-      <div class="flex"></div>
-      ${!survival && map.task === 'training' ? '<small>Gold lockers contain scrap.</small>' : `<div><small>Elite & boss drops</small><div class="dropList">${map.loot.map(k => `<span title="${items[k].name}" aria-label="${items[k].name}">${portrait(k)}</span>`).join('')}</div></div>`}
-      ${btn('depot:squad', 'Edit formation', 'subtle')}
+      <small>Final boss · ${profile.minutes}:00</small>
+      <div class="group">${portrait(map.boss)}<h2>${boss.title}</h2></div>
+      <p>Survive the waves. Defeat the boss, then stay alive for 10 seconds to collect gear.</p>
+      <div class="trait"><h3 class="gold">Survivors</h3>
+        ${map.rescue.map(id=>`<div class="group">${portrait(id)}
+          <small class="${crew(id)?'green':''}">${crew(id)?'Rescued':id===next?'On the map':'Next'}</small></div>`).join('')}
+      </div>
+      ${next ? '<small>Touch the survivor with your controlled squad after clearing any guards.</small>' : ''}
+      <div><small>Wave mini-boss & final boss drops</small><div class="dropList">${map.loot.map(k=>`<span title="${items[k].name}" aria-label="${items[k].name}">${portrait(k)}</span>`).join('')}</div></div>
+      ${btn('depot:squad','Edit formation','subtle')}
     </div></section>`;
 }
 function drawOverview() {
@@ -316,25 +304,13 @@ function drawOverview() {
   }
   g.fillStyle = '#0a0e2140';
   g.fillRect(0, 0, 512, 512);
-  if (profile.mode !== 'survival' && maps[i].task === 'escort') {
-    g.save();
-    g.scale(0.5,0.5);
-    drawShutter(g,false);
-    g.restore();
-    label(g,'ER',145,100,'#ff998d',19);
-    label(g,'PHARMACY',115,426,'#88ffdc',18);
-  }
-  for (const p of profile.mode === 'survival' ? [] : storyPoints(i,'X')) {
-    arc(g,p.x*8,p.y*8,20,'#ffd16e',3,0,TAU,'#141d2dd9');
-    Art.fit(g,storyArt(maps[i]),p.x*8,p.y*8,28);
-  }
-  if (i===6 && profile.mode!=='survival') {
-    Art.fit(g,'ferry',ferry.x*8,ferry.y*8,26);
-    label(g,'FERRY',ferry.x*8,ferry.y*8-18,'#85ffdf',15);
+  const id=maps[i].rescue.find(id=>!crew(id));
+  if (id) {
+    const p=rescuePost(id);
+    Art.fit(g,id,p.x*8,p.y*8,27);
   }
   arc(g, 256, 256, 22, '#82ffcd', 2, 0, TAU, '#141d2dd9');
-  if (profile.mode!=='survival' && maps[i].defendBus) Art.fit(g,'survivorBus',256,256,36);
-  else drawHeading(g,256,256,0,2);
+  drawHeading(g,256,256,0,2);
   label(g, 'START', 256, 296, '#82ffcd', 20);
 }
 function selectMap(index) {
@@ -346,7 +322,7 @@ const weaponNotes = {
   rifle:'Piercing shots', sniper:'Long-range precision', amr:'Heavy piercing shots',
   shotgun:'Close-range knockback', autoShotgun:'Rapid knockback',
   grenade:'Lob over cover', launcher:'Explodes on landing', rpg:'Explodes on impact',
-  molotov:'Lingering ground fire', flamer:'Continuous flame cone',
+  molotov:'Lingering ground fire', flamer:'More damage on sustained hits',
   laser:'Instant beam', sonic:'Panic without damage', shield:'Blocks charges',
   pistol:'All-direction backup', bat:'Wide push', crowbar:'Strong push',
   knife:'Quick strikes', machete:'Wide slash', spear:'Long, narrow thrust',
@@ -442,10 +418,14 @@ function depot(next = 'squad') {
    .join('')}</nav>
  <div class="group">${portrait('scrap')}<span class="chip">${profile.scrap} SC</span>${square('settings', 'Settings', 'gear')}</div></div>
  <div class="work" id="work">${tab === 'squad' ? squadUI() : tab === 'maps' ? mapsUI() : market()}</div>
- <div class="bar footer deployment"><div class="group district">${btn('title', 'Main menu', 'subtle')}<div><small>${profile.mode==='survival' ? 'Survival' : 'Story map'}</small><h3>${maps[profile.map].name}</h3></div></div>
+ <div class="bar footer deployment"><div class="group district">${btn('title', 'Main menu', 'subtle')}<div><small>Survival</small><h3>${maps[profile.map].name}</h3></div></div>
  <div class="group density" role="group" aria-label="Enemy density">
- <div><small>Enemies</small><h3>Up to ${enemyLimits.get(profile.density)}</h3></div>
+ <small>Enemies</small>
  ${Array.from(enemyLimits, ([factor, cap]) => `<button class="${profile.density === factor ? 'selected' : ''}" data-act="density:${factor}" aria-pressed="${profile.density === factor}" title="${factor}× enemies per wave, up to ${cap} on the field">${factor}×</button>`).join('')}
+ </div>
+ <div class="group density duration" role="group" aria-label="Time until final boss">
+ <small>Time</small>
+ ${timeLimits.map(m=>`<button class="${profile.minutes===m?'selected':''}" data-act="minutes:${m}" aria-pressed="${profile.minutes===m}" title="Final boss arrives after ${m} minutes">${m} min</button>`).join('')}
  </div>
  <div class="group"><span class="meta">${usesTeamDeployment() ? planSize(profile.defensePlan) : team().length} deployed</span>${btn('play', icon('play') + (usesTeamDeployment()?'Deploy squads':'Deploy ' + squadName()), 'primary')}</div></div></section>`;
   paintIcons();
@@ -490,7 +470,6 @@ function showGear(slot) {
   );
 }
 function showMagic(c) {
-  if (people[c.id].race === 'Robot') return;
   const choices = Object.entries(spells).filter(([key]) => canEquipSpell(c.id, key)).map(([key, s]) => {
     const equipped = key === c.magic;
     return `<div class="item"><span style="color:${s.color};font-size:1.7rem">${icon(key)}</span>
@@ -576,16 +555,10 @@ function depotAction(action, args) {
     case 'inviteLin':
     case 'takeSidearm':
       return acceptDebriefChoice(action,key);
-    case 'mode':
-      if (profile.run || !['story','survival'].includes(key)) return;
-      if (key !== profile.mode) {
-        const next = mapOpen(profile.otherMap) ? profile.otherMap : profile.map;
-        profile.otherMap = profile.map;
-        profile.mode = key;
-        selectMap(next);
-        save();
-      }
-      return depot('maps');
+    case 'minutes':
+      if (!timeLimits.includes(n) || profile.run) return;
+      profile.minutes=n;
+      break;
     case 'density':
       if (!enemyLimits.has(n) || profile.run) return;
       profile.density = n;
@@ -611,7 +584,7 @@ function depotAction(action, args) {
     case 'magic':
       return showMagic(c);
     case 'spell':
-      if (people[c.id].race === 'Robot' || (key !== 'none' && !canEquipSpell(c.id, key))) return;
+      if (key !== 'none' && !canEquipSpell(c.id, key)) return;
       c.magic = key === 'none' ? null : key;
       modal.close();
       break;
