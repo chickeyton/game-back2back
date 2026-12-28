@@ -791,7 +791,15 @@ test('rescues pause combat, show the in-game sprite and introduction, and accept
   const {p,click}=await session(t);
   await p.evaluate(()=>{profile=newProfile();profile.settings.muted=true;title()});
   await click('new:normal');await click('play');
+  await p.evaluate(()=>stopFrames());
   await p.keyboard.down('d');
+  await p.evaluate(()=>{
+    for(let i=0;i<200 && hero().x<run.rescue.x;i++)stepGame(1/60);
+    if(page!=='combat' || hero().y-run.rescue.y<12)throw Error('Lin should be across the tracks');
+  });
+  await p.keyboard.up('d');
+  await p.keyboard.down('w');
+  await p.evaluate(()=>{for(let i=0;i<300 && page==='combat';i++)stepGame(1/60)});
   for(const [i,key] of ['Enter','Space','OK'].entries()){
     if(i) await p.evaluate(index=>{
       stopFrames();
@@ -805,16 +813,16 @@ test('rescues pause combat, show the in-game sprite and introduction, and accept
       Object.assign(hero(),{x,y});stepMission();
       if(page!=='combat')throw Error('Early rescue');
       run.enemies.filter(e=>e.guard).forEach(e=>e.hp=0);
-      dropsAndKills();stepMission();
+      dropsAndKills();stepGame(1/60);
     },i);
-    await p.locator('[data-act=rescueOK]').waitFor();
-    await p.keyboard.up('d');
+    await p.locator('[data-act=pickupOK]').waitFor();
+    await p.keyboard.up('w');
     const before=await p.evaluate(()=>[run.t,run.wave,run.enemies.length]);
     assert.match(await p.locator('dialog p').innerText(),[/Lin.*mechanic/,/Sana.*medic/,/Tess.*medic/][i]);
-    assert.ok(await p.evaluate(()=>$('rescuedSprite').getContext('2d').getImageData(0,0,64,64).data.some(x=>x)));
+    assert.ok(await p.evaluate(()=>$('pickupSprite').getContext('2d').getImageData(0,0,64,64).data.some(x=>x)));
     await p.keyboard.press('Escape');await p.waitForTimeout(180);
     assert.deepEqual(await p.evaluate(()=>[run.t,run.wave,run.enemies.length]),before);
-    if(key==='OK')await click('rescueOK');else await p.keyboard.press(key);
+    if(key==='OK')await click('pickupOK');else await p.keyboard.press(key);
     await p.waitForFunction(t=>page==='combat' && run.t>t,before[0]);
   }
   await p.reload();await p.waitForSelector('#logo');
@@ -828,7 +836,7 @@ test('all twelve introductions fit short screens without scrolling the sprite or
     const clipped=await p.evaluate(()=>{
       const clipped=[];
       for(const id of Object.keys(rescuePosts)){
-        showRescue(id);
+        showPickups(id,[],null);
         if(modal.scrollHeight>modal.clientHeight || modal.scrollWidth>modal.clientWidth)
           clipped.push(id);
         modal.close();
@@ -855,15 +863,62 @@ test('a last-tick rescue pauses before victory and both rewards persist once aft
     stepGame(1/60);
     return before;
   });
-  await p.locator('[data-act=rescueOK]').waitFor();
-  assert.deepEqual(await p.evaluate(()=>[page,run.rescued,run.loot,profile.clears[0]]),['rescue',['lin'],['bat'],0]);
+  await p.locator('[data-act=pickupOK]').waitFor();
+  assert.deepEqual(await p.evaluate(()=>[page,run.rescued,run.loot,profile.clears[0]]),['pickup',['lin'],['bat'],0]);
+  assert.equal(await p.locator('#pickupTitle').textContent(),'Survivor rescued');
   await p.keyboard.press('Enter');
+  assert.equal(await p.locator('#pickupTitle').textContent(),'Gear collected');
+  assert.equal(await p.locator('.gearPickup p').textContent(),await p.evaluate(()=>items.bat.name));
+  await p.keyboard.press('Space');
   assert.equal(await p.locator('#outcomeTitle').textContent(),'Mission completed');
   assert.equal(await p.locator('dialog[open]').count(),0);
   await click('acknowledge');
   await p.reload();await p.waitForSelector('#logo');
   assert.deepEqual(await p.evaluate(()=>[Object.keys(profile.roster),profile.bag.length,profile.clears[0],profile.run]),
     [['joe','lin'],bagSize+1,1,null]);
+});
+
+test('support squads collect gear in order, pausing once per item, while med kits stay instant',async t=>{
+  const {p,click}=await session(t);
+  const state=await p.evaluate(()=>{
+    profile=newProfile(true);profile.settings.muted=true;
+    deploy();stopFrames();
+    const g=run.groups[1], {x,y}=g.members[1];
+    g.hp-=20;
+    run.drops=[{x,y,type:'kit'}];
+    stepGame(1/60);
+    if(page!=='combat' || g.max-g.hp!==5 || !run.hint.includes('Med kit'))throw Error('Med kit pickup failed');
+    run.drops=['sniper','pants','sniper'].map(key=>({x,y,type:'gear',key}));
+    stepGame(1/60);
+    return [run.t,run.loot,profile.bag.length];
+  });
+  assert.deepEqual(state[1],['sniper','pants','sniper']);
+  for(const [i,key] of ['OK','Enter','Space'].entries()){
+    assert.equal(await p.locator('#pickupTitle').textContent(),'Gear collected');
+    assert.equal(await p.locator('.gearPickup p').textContent(),await p.evaluate(i=>items[run.loot[i]].name,i));
+    assert.ok(await p.evaluate(()=>$('pickupSprite').getContext('2d').getImageData(0,0,64,64).data.some(x=>x)));
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(90);
+    assert.deepEqual(await p.evaluate(()=>[run.t,page,profile.bag.length]),[state[0],'pickup',state[2]]);
+    if(key==='OK')await click('pickupOK');else await p.keyboard.press(key);
+  }
+  await p.waitForFunction(t=>page==='combat' && run.t>t,state[0]);
+  assert.deepEqual(await p.evaluate(()=>{finish('retreat');return profile.bag.slice(-3)}),state[1]);
+});
+
+test('a pickup on the same tick as a lethal hit cannot revive a squad or skip defeat',async t=>{
+  const {p,click}=await session(t);
+  await p.evaluate(()=>{
+    profile=newProfile();profile.settings.muted=true;deploy();stopFrames();
+    const {x,y}=hero();
+    run.hp=1;run.lootUntil=1/60;run.bossPhase=true;
+    run.drops=[{x,y,type:'gear',key:'shield'}];
+    run.bullets.push({x,y,angle:0,life:1,source:'moth'});
+    stepGame(1/60);
+  });
+  await click('pickupOK');
+  assert.equal(await p.locator('#outcomeTitle').textContent(),'Mission failed');
+  assert.deepEqual(await p.evaluate(()=>[profile.bag,profile.clears[0]]),[['shield'],0]);
 });
 
 test('both durations reach the boss and all-squad death takes priority during pickup',async t=>{
@@ -886,7 +941,12 @@ test('both durations reach the boss and all-squad death takes priority during pi
       if(!d || run.loot.length)throw Error('Expected unclaimed equipment');
       if(win) Object.assign(hero(),{x:d.x,y:d.y});
       run.groups[2].hp=0;
-      for(let i=0;i<599;i++)stepGame(1/60);
+      stepGame(1/60);
+      if(win){
+        if(!document.querySelector('.gearPickup'))throw Error('Missing gear dialog');
+        acknowledgePickup();stopFrames();
+      }
+      for(let i=1;i<599;i++)stepGame(1/60);
       if(page!=='combat')throw Error('Early victory');
       if(!win)liveUnits().forEach(g=>g.hp=0);
       stepGame(1/60);
@@ -1228,7 +1288,7 @@ test('all survivor portraits are distinct and every survivor has walking frames'
       g.clearRect(0,0,80,80);Art.fit(g,id,40,40,72,false,frame);
       return c.toDataURL();
     };
-    for(const id of ['repairKit','perk','resupply','locker',...Object.keys(people)]){
+    for(const id of ['medKit','perk','resupply','locker',...Object.keys(people)]){
       const still=picture(id,0);
       if(seen.has(still)) failures.push(id+' matches '+seen.get(still));
       if(people[id] && still===picture(id,1)) failures.push(id+' has no walk animation');
@@ -1250,17 +1310,17 @@ test('Kit is an animated rail guard and repair drops retain a separate static sp
       Art.fit(g,id,40,40,64,false,frame);
       return canvas.toDataURL();
     };
-    const blank=canvas.toDataURL(), kit=picture('kit',0), item=picture('repairKit',0);
+    const blank=canvas.toDataURL(), kit=picture('kit',0), item=picture('medKit',0);
     profile.map=4;profile.defensePlan[1].ids=['kit'];
     deploy();stopFrames();
     run.drops=[{type:'kit',x:32,y:30}];
     const fit=Art.fit,draw=Art.draw;
     let survivor=false,pickup=false;
-    Art.fit=(g,id,...args)=>{if(id==='repairKit')pickup=true;return fit(g,id,...args)};
+    Art.fit=(g,id,...args)=>{if(id==='medKit')pickup=true;return fit(g,id,...args)};
     Art.draw=(g,id,...args)=>{if(id==='kit')survivor=true;return draw(g,id,...args)};
     render();
     return [people.kit.job,kit!==blank && kit!==item,kit!==picture('kit',1),
-      item!==blank && item===picture('repairKit',1),survivor,pickup];
+      item!==blank && item===picture('medKit',1),survivor,pickup];
   });
   assert.deepEqual(result,['Rail guard',true,true,true,true,true]);
 });
@@ -1614,6 +1674,7 @@ test('three Survival squads move, fight and switch across all eight arenas with 
         }
         if(t>0 && t%1200===0) cycleTeam(1);
         stepGame(1/60);
+        while(page==='pickup'){acknowledgePickup();stopFrames()}
         if(page==='combat' && t%120===0){
           if(!valid(profile) || !drawCombatFrame()) throw Error('Invalid state on '+arena+' at '+run.t);
           if(activeUnit().hp<=0) throw Error('Dead squad retained control');

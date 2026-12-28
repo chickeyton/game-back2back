@@ -67,11 +67,11 @@ test('a full single squad starts on the map spawn with room for every follower',
 test('only a controlled member rescues, one at a time, after every assigned guard falls',()=>{
   game(`
     let announced=[];
-    function showRescue(id){announced.push(id)}
+    assert.ok(!crew("lin"));
     start(0);
     assert.equal(guardsRemaining(),0);
     Object.assign(hero(),{x:run.rescue.x,y:run.rescue.y});
-    stepMission();stepMission();
+    announced.push(stepMission());assert.ok(!stepMission());
     assert.deepEqual(announced,['lin']);
     assert.ok(crew('lin') && mapOpen(4));
     profile.defensePlan[0].ids=['joe','lin'];
@@ -88,7 +88,7 @@ test('only a controlled member rescues, one at a time, after every assigned guar
           stepMission();assert.ok(!crew(id));
           e.hp=0;dropsAndKills();
         }
-        stepMission();
+        announced.push(stepMission());
         assert.ok(crew(id));
         assert.equal(announced.at(-1),id);
         nextRescue();
@@ -103,7 +103,7 @@ test('only a controlled member rescues, one at a time, after every assigned guar
 
 test('support squads can pick up gear but cannot rescue until selected',()=>{
   game(`
-    function showRescue(){}
+
     profile.roster.moss=recruit('moss');
     profile.defensePlan[1].ids=['moss'];
     start(0);
@@ -116,7 +116,7 @@ test('support squads can pick up gear but cannot rescue until selected',()=>{
   `);
 });
 
-test('guards stay near the survivor and return to their posts after contact',()=>{
+test('guards pursue beyond the post, then return to their own side after squads withdraw',()=>{
   game(`
     for(const i of chapters.slice(1)) {
       for(const id of maps[i].rescue) {
@@ -124,23 +124,62 @@ test('guards stay near the survivor and return to their posts after contact',()=
         const p=run.rescue;
         const guards=run.enemies.filter(e=>e.guard);
         run.barrierUntil=90;
-        Object.assign(hero(),{x:p.x+1,y:p.y});
-        for(let n=0;n<360;n++){
-          run.t+=1/60;enemiesStep(1/60);
-          for(const g of guards)assert.ok(distance(g,p)<=3.55,id);
-        }
-        Object.assign(hero(),center);
-        for(let n=0;n<480;n++){run.t+=1/60;enemiesStep(1/60)}
-        for(const g of guards)assert.ok(distance(g,g.post)<0.1,id);
+        Object.assign(hero(),{x:p.x+1,y:p.y});flow();
+        for(let n=0;n<360;n++){run.t+=1/60;enemiesStep(1/60)}
+        assert.ok(guards.every(e=>e.engaged),id);
+        Object.assign(hero(),center);flow();
+        for(let n=0;n<1800;n++){run.t+=1/60;enemiesStep(1/60)}
+        for(const g of guards)assert.ok(distance(g,g.post)<0.1,id+' '+g.id);
         enlist([id]);
       }
     }
   `);
 });
 
+test('an Ironback pursues through a lane, disengages beyond the survivor and navigates home around walls',()=>{
+  game(`
+    start(1);
+    const g=run.enemies.find(e=>e.guard);
+    const p=run.rescue;
+    const tick=seconds=>{flow();for(let n=0;n<seconds*60;n++){run.t+=1/60;enemiesStep(1/60)}};
+    Object.assign(hero(),{x:p.x,y:p.y-11});
+    tick(7);
+    assert.ok(g.engaged && distance(g,p)>4);
+    Object.assign(hero(),{x:p.x,y:p.y-16});tick(0.2);
+    assert.ok(g.engaged);
+    Object.assign(hero(),center);tick(0.2);
+    assert.ok(!g.engaged);
+    Object.assign(g,{x:7.5,y:47.5});
+    assert.ok(!clearLine(g,g.post));
+    tick(35);
+    assert.ok(distance(g,g.post)<0.01);
+    assert.equal(nav[Math.floor(hero().x)+64*Math.floor(hero().y)],0);
+  `);
+});
+
+test('only non-guard elites and bosses drop gear, while every elite still drops a med kit',()=>{
+  game(`
+    start(4);
+    const guard=run.enemies.find(e=>e.guard);
+    guard.hp=0;dropsAndKills();
+    assert.equal(run.kills,1);
+    assert.equal(run.scrap,15);
+    assert.deepEqual(run.drops.filter(d=>d.type!=='locker').map(d=>d.type),['kit']);
+    const wave=spawn(guard.id,center,true);
+    wave.hp=0;dropsAndKills();
+    assert.equal(run.drops.filter(d=>d.type==='gear').length,1);
+    spawn(maps[4].boss,center,false,true).hp=0;dropsAndKills();
+    assert.equal(run.drops.filter(d=>d.type==='gear').length,2);
+    assert.equal(run.drops.filter(d=>d.type==='kit').length,3);
+    run.hp-=20;collect();
+    assert.equal(run.hp,run.max);
+  `);
+});
+
 test('solo and multi-squad movement can reach gear on the final pickup tick',()=>{
   game(`
     let outcome;
+    function showPickups(rescued,gear,result){ assert.deepEqual(gear,['bat']);finish(result); }
     finish=result=>{outcome=result};
     for(const multi of [false,true]) {
       if(multi) {

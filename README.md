@@ -38,8 +38,8 @@ Choose **New Game** to start with Joe. For a quick look at the whole game, choos
 1. In **Depot → Squad**, choose a leader and drag followers around the formation ring. The leader fires forward. Followers fire outward. Turn by moving, then stop to hold your facing.
 2. In **Maps**, pick one of eight Survival districts. Choose **1×**, **2×** or **5×** enemies and **5 min** or **10 min** until the boss arrives. Select **Deploy**.
 3. All squads deploy together. Other squads follow the one you control. Both weapon slots attack automatically. Each squad has its own HP and everyone draws from the same supplies.
-4. At Last Stop, walk right to meet your first survivor. Later survivors have mini-boss guards. Defeat them, then touch the survivor with any member of the squad you control. The game pauses for introductions. Click **OK** or press **Enter** or **Space**. Add recruits to a squad back at the Depot.
-5. Mini-bosses and bosses drop equipment. Walk over it to keep it. At zero, the final boss arrives. Defeat it and stay alive for the final **10 seconds** while collecting gear. Losing every squad at any point fails the mission.
+4. At Last Stop, head right and turn north across the tracks to find your first survivor. Later survivors have mini-boss guards. They chase nearby squads and return if you move too far away. Defeat them, then touch the survivor with any member of the squad you control. The game pauses for introductions. Click **OK** or press **Enter** or **Space**. Add recruits to a squad back at the Depot.
+5. Wave mini-bosses and final bosses drop equipment. Rescue guards drop med kits only. Walk over equipment with any squad to collect it. Each pickup pauses combat until you click **OK** or press **Enter** or **Space**. At zero, the final boss arrives. Defeat it and stay alive for the final **10 seconds** while collecting gear. Losing every squad at any point fails the mission.
 6. Rescue everyone in a district or complete its mission to unlock the next district.
 
 | Control | Action |

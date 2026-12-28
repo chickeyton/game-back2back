@@ -114,14 +114,6 @@ const chargeMoves = {
 function warnCharge(e, target = enemyTarget(e)) {
   e.aim = angle(e, target);
   e.length = chargeMoves[e.id].length;
-  if (e.guard && run.rescue) {
-    // Clip a guard's telegraph and dash at the perimeter around its survivor.
-    const x=e.x-run.rescue.x,y=e.y-run.rescue.y;
-    const dot=x*Math.cos(e.aim)+y*Math.sin(e.aim);
-    const edge=Math.sqrt(Math.max(0,dot*dot+guardRadius**2-x*x-y*y))-dot;
-    if (edge<0.3) return setState(e,'rest',0.5);
-    e.length=Math.min(e.length,edge);
-  }
   setState(e, 'wind', e.id === 'skitter' ? 0.6 : 1.2);
 }
 function cast(e, second = false, h = enemyTarget(e)) {
@@ -285,21 +277,31 @@ function enemiesStep(dt) {
     }
   }
 }
-const guardRadius=3.5;
+// A squad can draw guards out of the rescue area. Leave a margin between
+// engaging and disengaging so they don't turn around on every step.
+const guardEngageRange=14, guardReturnRange=18;
+const guardRoutes=new WeakMap();
 function guardPatrol(e,dt) {
-  if (!e.post || !run.rescue) return false;
-  if (e.state==='spawn') return false;
-  // Hold opposite sides when the squads withdraw. Damage alone cannot lure
-  // these mini-bosses across the maze or leave the survivor unattended.
-  if (distance(e,run.rescue)>guardRadius+0.01 ||
-      !run.members.some(f=>distance(f,run.rescue)<=7)) {
-    e.double=false;
-    e.strafeUntil=0;
-    setState(e,'walk',0);
-    towards(e,e.post,e.speed*dt);
-    return true;
+  if (!e.post || !run.rescue || (e.state==='spawn' && e.timer>dt)) return false;
+  const range=e.engaged ? guardReturnRange : guardEngageRange;
+  e.engaged=run.members.some(f=>!f.turret && distance(f,run.rescue)<=range);
+  if (e.engaged) return false;
+  if (e.state!=='walk') setState(e,'walk',0);
+  e.double=false;
+  e.strafeUntil=0;
+  e.approached=false;
+  e.flank=null;
+  if (distance(e,e.post)<0.001) return true;
+  // A charge can take a guard around a corner. Route back to its own post
+  // without changing the navigation field used by the rest of the horde.
+  let route=guardRoutes.get(e.post);
+  if (!route) {
+    route=new Int16Array(nav.length);
+    fillDistances(route,Math.floor(e.post.x)+64*Math.floor(e.post.y));
+    guardRoutes.set(e.post,route);
   }
-  return false;
+  pursue(e,e.speed*dt,e.post,walkEnemy,route);
+  return true;
 }
 // Two-tile cells exceed the maximum contact distance. Insert each previous
 // enemy after it moves so even dashes and early returns use current positions.
@@ -352,7 +354,7 @@ function advanceEnemies(dt) {
       setState(e, 'rest', 3);
       continue;
     }
-    if ((e.id === 'quill' || e.id === 'moth') && e.state === 'rest' && !e.guard && e.strafeUntil > run.t) {
+    if ((e.id === 'quill' || e.id === 'moth') && e.state === 'rest' && e.strafeUntil > run.t) {
       const side = angle(e, enemyTarget(e)) + ((e.uid % 2 ? 1 : -1) * Math.PI) / 2;
       towards(e, point(e, side, 1), dt * e.speed);
     }
@@ -426,11 +428,6 @@ function advanceEnemies(dt) {
         setState(e, 'aim', e.id === 'moth' ? 0.55 : 0.9);
       } else if (['skitter', 'ox', 'conductor'].includes(e.id)) warnCharge(e, h);
       else cast(e, false, h);
-      continue;
-    }
-    if (e.guard && run.rescue) {
-      if (distance(h,run.rescue)<guardRadius) towards(e,h,e.speed*dt);
-      else towards(e,e.post,e.speed*dt);
       continue;
     }
     approach(e, h, d, dt);
@@ -651,6 +648,7 @@ function stepSquad(dt, input) {
   if (run.shockwaveUntil<=run.t+1e-9) run.shockwaveUntil=0;
 }
 function stepGame(dt) {
+  const lootStart=run.loot.length;
   fx = fx.filter((v) => (v.life -= dt) > 0);
   const previous = run.t;
   if (run.groups) run.t+=dt;
@@ -669,11 +667,12 @@ function stepGame(dt) {
     resolveIncoming();
   }
   const lost = run.groups ? !liveUnits().length : run.hp<=0;
-  if (!lost && stepMission()) return; // A rescue dialog owns the next transition.
-  if (lost || run.won) {
-    finish(lost ? 'defeat' : 'win');
-    return;
-  }
+  const rescued=lost ? null : stepMission();
+  const outcome=lost ? 'defeat' : run.won ? 'win' : null;
+  // Finish the tick before pausing, so every squad can collect and take hits.
+  if (rescued || run.loot.length>lootStart)
+    showPickups(rescued,run.loot.slice(lootStart),outcome);
+  else if (outcome) finish(outcome);
 }
 // Only one fight can own the clock. All missions advance in steps of at most 1/60s.
 function stopFrames() {
@@ -910,11 +909,11 @@ function towards(p, dest, step, r = 0.25) {
 function walkEnemy(p,dest,step) {
   return towards(p,dest,step*terrainRate(p,dest.x-p.x,dest.y-p.y,false));
 }
-function pursue(p, step, target = hero(), move = towards) {
+function pursue(p, step, target = hero(), move = towards, field = nav) {
   const i = Math.floor(p.x) + 64 * Math.floor(p.y);
-  if (clearLine(p, target) && move(p, target, step)) return;
+  if (clearLine(p, target, field===nav ? 0 : 0.26) && move(p, target, step)) return;
   let best = i;
-  for (const j of [i - 64, i + 64, i - 1, i + 1]) if (nav[j] >= 0 && nav[j] < nav[best]) best = j;
+  for (const j of [i - 64, i + 64, i - 1, i + 1]) if (field[j] >= 0 && field[j] < field[best]) best = j;
   move(p, { x: (best % 64) + 0.5, y: Math.floor(best / 64) + 0.5 }, step);
 }
 function freeSpot(origin, a, lo, hi, draw = random) {
@@ -1673,8 +1672,10 @@ function dropsAndKills() {
       if (e.id === 'brood' && !e.scorched) broods.push(e);
       run.kills++;
       if (e.elite || e.boss) {
-        const key=choose(maps[profile.map].loot);
         run.drops.push({x:e.x,y:e.y,type:'kit'});
+        run.scrap += 15;
+        if (e.guard) continue;
+        const key=choose(maps[profile.map].loot);
         run.drops.push({x:e.x,y:e.y,type:'gear',key,final:e.boss});
         if (e.boss) {
           run.lootUntil=run.t+10;
@@ -1682,7 +1683,6 @@ function dropsAndKills() {
           say('Boss defeated · Collect gear and stay alive for 10 seconds',4);
           sound('success');
         } else say(items[key].name+' dropped · Move over it to collect');
-        run.scrap += 15;
         continue;
       }
       run.ordinary++;
@@ -1736,7 +1736,6 @@ function collect() {
     if (!owner) return true;
     if (d.type==='gear') {
       run.loot.push(d.key);
-      say(items[d.key].name+' collected · Equip at the Depot');
     } else if (d.type === 'resupply') {
       say(resupply(run, run.density), 3);
     } else if (d.type === 'locker') {
@@ -1747,7 +1746,7 @@ function collect() {
       say(perks[d.index][0] + ' • ' + perks[d.index][2]);
     } else {
       const healed = run.groups ? withUnit(owner,()=>healSquad(15)) : healSquad(15);
-      say(healed ? 'Repair kit • +' + healed + ' HP' : 'Already at full HP');
+      say(healed ? 'Med kit • +' + healed + ' HP' : 'Already at full HP');
     }
     sound('loot');
     return false;

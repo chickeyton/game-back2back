@@ -573,7 +573,7 @@ function render() {
       continue;
     }
     shadowAt(g, x, y + 5, 9);
-    Art.fit(g, d.type === 'kit' ? 'repairKit' : d.type, x, y + bob, 17, false, frame);
+    Art.fit(g, d.type === 'kit' ? 'medKit' : d.type, x, y + bob, 17, false, frame);
     if (d.type === 'resupply') {
       label(g, 'RESUPPLY', x, y - 13, '#78fce7', 12);
       if (!d.pharmacy) marker(d, '#78fce7', 'REFILL');

@@ -1763,14 +1763,16 @@ hr {
   .outcomeBand {padding:10px}
 }
 
-.rescueDialog { display:grid; justify-items:center; text-align:center; gap:12px; padding:24px }
-#rescuedSprite { width:64px; height:64px; image-rendering:pixelated }
-.rescueDialog h2 { color:var(--mint) }
-.rescueDialog p { max-width:34ch; line-height:1.45 }
-.rescueDialog button { min-width:9em }
+.pickupDialog { display:grid; justify-items:center; text-align:center; gap:12px; padding:24px }
+#pickupSprite { width:64px; height:64px; image-rendering:pixelated }
+.pickupDialog h2 { color:var(--mint) }
+.pickupDialog p { max-width:34ch; line-height:1.45 }
+.pickupDialog button { min-width:9em }
+.gearPickup h2 { color:#ffd16e }
+.gearPickup p { font-size:1.3rem; font-weight:bold }
 @media (max-height:380px) {
-  dialog .rescueDialog { gap:6px; padding:10px }
-  .rescueDialog p { max-width:46ch; line-height:1.25 }
+  dialog .pickupDialog { gap:6px; padding:10px }
+  .pickupDialog p { max-width:46ch; line-height:1.25 }
 }
 .deployment .density { white-space:nowrap }
 @media (max-width:1180px) {

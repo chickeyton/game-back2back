@@ -33,7 +33,7 @@ Use the same host and port to revisit a save. Test new campaigns and imports in 
 - **Loadouts.** Normal New Game starts with Joe. Only `newProfile(true)` grants the equipped showcase roster. Preserve player edits even when a weapon runs out of supplies.
 - **Combat state.** Test both a single squad and `run.groups`. Use `controlled()` for the current squad. Keep callbacks to `withUnit()` synchronous because it temporarily replaces `run`.
 - **Timing.** `profile.minutes` sets the final boss arrival. The fight clock stops during introductions. Defeat takes priority over completion, even on the final pickup tick.
-- **Rescue and loot.** Only controlled members can rescue. Any living squad can collect drops. Each guard is tied to the survivor at its post. Rescues persist immediately and loot is committed at debrief.
+- **Rescue and loot.** Only controlled members can rescue. Any living squad can collect drops. Guards chase nearby squads and route back to their original posts after withdrawal. Only wave mini-bosses and final bosses drop permanent gear. `showPickups()` pauses once per tick with a rescue or gear, then shows any pending outcome. Rescues persist immediately and loot is committed at debrief.
 - **Spells.** Sentry is exclusive to robots and Mend to human medics. Check eligibility with `canEquipSpell()` and level with `unlockedSpell()`.
 - **Damage and rewards.** Each survivor has a hitbox and Defense. Damage reduces that squad's HP. All squads share supplies. Each squad splits its own kill XP among its members.
 - **Simulation.** Off-screen squads keep fighting. Drawing a frame must never advance combat.

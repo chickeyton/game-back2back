@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Moved the first rescue across the northern tracks at Last Stop.
+- Rescue guards now pursue nearby squads and return to their posts when the squads withdraw. They drop med kits. Other mini-bosses and final bosses still drop gear.
+- Each gear pickup pauses combat and shows the item before play continues.
+
 - Fixed a Glass Gardens deployment that could place a follower inside a wall.
 - Gear and rescues reached on the final pickup frame now count. A last-second rescue shows the survivor's introduction before the victory screen.
 - Kept the rescue dialog and OK button visible on short screens.
@@ -22,4 +26,4 @@
 - Switching squads transfers control immediately. The camera pans to the new leader over 0.32 seconds and can change direction mid-pan.
 - Higher Aim shortens ranged cooldowns. The gaps between rounds in a burst and the damage timing of each flame spray stay fixed.
 - Attack sectors in the Squad editor fade toward their outer edges.
-- Kit now uses the rail guard portrait and walking animation. Repair kits keep their own pickup icon.
+- Kit now uses the rail guard portrait and walking animation. Med kits keep their own pickup icon.

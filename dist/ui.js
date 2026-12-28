@@ -160,33 +160,53 @@ function drawLogo() {
 }
 let pendingReport=null;
 
-function showRescue(id) {
+// All pickups from one simulation tick share a pause. A rescue is shown
+// first, then each gear drop, then any outcome that was already decided.
+let pendingPickups=null;
+function showPickups(rescued,gear,outcome) {
   stopFrames();
   keys.clear();
-  page='rescue';
-  sound('success');
-  modal.innerHTML=`<div class="content rescueDialog">
-    <canvas id="rescuedSprite" width="64" height="64" aria-hidden="true"></canvas>
-    <h2 id="rescueTitle">Survivor rescued</h2>
-    <p>“${rescuePosts[id][3]}”</p>
-    <small>Available in the Depot reserve</small>
-    ${btn('rescueOK','OK','primary')}
+  page='pickup';
+  pendingPickups={rescued,gear,outcome};
+  if (rescued) sound('success');
+  drawPickup();
+}
+function drawPickup() {
+  const {rescued,gear}=pendingPickups;
+  const key=rescued || gear[0];
+  const item=items[key];
+  const detail=rescued ? 'Available in the Depot reserve' :
+    [slots[item.slot],weaponRestriction(item),'Equip at the Depot after the fight'].filter(Boolean).join(' · ');
+  modal.innerHTML=`<div class="content pickupDialog ${rescued?'':'gearPickup'}">
+    <canvas id="pickupSprite" width="64" height="64" aria-hidden="true"></canvas>
+    <h2 id="pickupTitle">${rescued?'Survivor rescued':'Gear collected'}</h2>
+    <p>${rescued?'“'+rescuePosts[key][3]+'”':item.name}</p>
+    <small>${detail}</small>
+    ${btn('pickupOK','OK','primary')}
   </div>`;
-  modal.setAttribute('aria-labelledby','rescueTitle');
-  Art.draw($('rescuedSprite').getContext('2d'),id,32,32,52);
-  modal.showModal();
+  modal.setAttribute('aria-labelledby','pickupTitle');
+  const context=$('pickupSprite').getContext('2d');
+  if (rescued) Art.draw(context,key,32,32,52);
+  else Art.fit(context,key,32,32,56);
+  if (!modal.open) modal.showModal();
   modal.querySelector('button').focus();
 }
-function acknowledgeRescue() {
-  if (page!=='rescue') return;
+function acknowledgePickup() {
+  if (page!=='pickup') return;
+  const {rescued,gear,outcome}=pendingPickups;
+  if (rescued) {
+    pendingPickups.rescued=null;
+    if (!outcome) {
+      nextRescue();
+      say(run.rescue ? 'Another survivor is waiting in this district' : 'All survivors in this district are safe',3);
+    }
+  } else gear.shift();
+  if (gear.length) return drawPickup();
+  pendingPickups=null;
   modal.removeAttribute('aria-labelledby');
-  if (run.won) {
-    modal.close();
-    return finish('win');
-  }
-  nextRescue();
-  say(run.rescue ? 'Another survivor is waiting in this district' : 'All survivors in this district are safe',3);
-  resume();
+  modal.close();
+  if (outcome) finish(outcome);
+  else resume();
 }
 function showOutcome({outcome,win,map,source,report}) {
   const lost=outcome==='defeat';
@@ -302,10 +322,10 @@ function guide() {
  <p><strong>Saving.</strong> A rescue is permanent on contact. Victory, defeat and Return with loot also keep your XP, scrap and collected gear. Reloading or abandoning a fight discards its other rewards and restores starting supplies.</p>
  <p><strong>Manage squads.</strong> Choose Alpha, Bravo or Charlie in Depot → Squad. Every squad deploys with its own leader and formation. You start in control of the squad selected in the Depot. Create a squad by picking a reserve survivor to lead it. Each survivor can belong to one squad. Disbanding a squad returns its members to reserve with their gear and XP.</p>
  <p><strong>Survival.</strong> Choose a map and survive for 5 or 10 minutes. Waves arrive every 10 seconds, with a mini-boss every fifth wave. At zero, the final boss arrives. Kill it and stay alive through the 10-second pickup window to complete the mission. If every squad falls, you fail.</p>
- <p><strong>Rescue.</strong> The first survivor at Last Stop is alone. For later rescues, defeat all nearby guards, then touch the survivor with any member of your controlled squad. Acknowledge with OK, Enter or Space. Each rescue reveals the next survivor. Find everyone on a map or beat its boss and survive to open the next map.</p>
+ <p><strong>Rescue.</strong> The first survivor is alone across the northern tracks at Last Stop. Later guards pursue nearby squads and return when you withdraw. Defeat all the survivor’s guards, then touch the survivor with any member of your controlled squad. Acknowledge with OK, Enter or Space. Each rescue reveals the next survivor. Find everyone on a map or beat its boss and survive to open the next map.</p>
  <p><strong>Terrain.</strong> Clear the rails when signals flash. Flooded beds slow the horde. Factory belts reverse after an amber warning. At Survey Tower, a charged blue plate absorbs a beam strike.</p>
  <p><strong>Switch squads.</strong> Press &lt; or &gt; or click a squad or its label. Other squads follow you, fight and cast spells. Each squad has its own HP. All squads share supplies.</p>
- <p><strong>Loot.</strong> Mini-bosses and bosses always drop gear. Move any squad member over a gold gear marker to collect it. Gold lockers give ${lockerScrap} scrap, diamonds grant temporary boosts and medical kits restore 15 HP.</p>
+ <p><strong>Loot.</strong> Wave mini-bosses and final bosses always drop gear. Rescue guards drop med kits only. Move any squad member over a gold gear marker to collect it. Press OK, Enter or Space to continue. Gold lockers give ${lockerScrap} scrap, diamonds grant temporary boosts and med kits restore 15 HP.</p>
  <p><strong>Supplies.</strong> Pistols, physical melee weapons, shields and sentries are free. Other weapons pay once per shot, burst or swing. Click a resource or press 1 (ammo), 2 (explosives), 3 (fuel) or 4 (cells) to hold fire for all squads. A red slash means blocked. A red number means at least one weapon is short on supplies.</p>
  <p><strong>Resupply.</strong> Look for teal crates every 30 seconds. Low supplies get a larger refill.</p>
  <p><strong>Shop.</strong> Your squads share the Depot’s supplies. You keep what you pick up and spend what you fire, even on defeat. Stockpiling raises the pack price. Ammo stretches your scrap furthest. More powerful weapons burn through supplies faster. Catch several enemies with one attack to make each shot count.</p>
@@ -423,14 +443,14 @@ function closeModal() {
 }
 modal.addEventListener('cancel', (e) => {
   e.preventDefault();
-  if (page!=='rescue') closeModal();
+  if (page!=='pickup') closeModal();
 });
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-act]');
   if (!b && page==='combat' && !modal.open && run.groups && !readOnly) return clickTeam(e);
   if (!b || b.disabled) return;
-  if (page==='rescue') {
-    if (b.dataset.act==='rescueOK') acknowledgeRescue();
+  if (page==='pickup') {
+    if (b.dataset.act==='pickupOK') acknowledgePickup();
     return;
   }
   const [action, ...args] = b.dataset.act.split(':');
@@ -521,10 +541,10 @@ document.addEventListener('click', (e) => {
   depotAction(action, args);
 });
 document.addEventListener('keydown', (e) => {
-  if (page==='outcome' || page==='rescue') {
+  if (page==='outcome' || page==='pickup') {
     if ((e.key==='Enter' || e.code==='Space' || e.key===' ') && !e.ctrlKey && !e.metaKey && !e.altKey) {
       e.preventDefault();
-      if (!e.repeat) page==='rescue' ? acknowledgeRescue() : acknowledgeOutcome();
+      if (!e.repeat) page==='pickup' ? acknowledgePickup() : acknowledgeOutcome();
     }
     return;
   }

@@ -26,7 +26,10 @@ function play(options) {
   function paintIcons() {}
   function showOutcome(){ page="results"; }
   function updateMagicHUD() {}
-  function showRescue(){ nextRescue(); }
+  function showPickups(rescued,gear,outcome){
+    if (outcome) finish(outcome);
+    else if (rescued) nextRescue();
+  }
   save = resume = sound = () => {};
   function pilot(caseName, tick) {
     const h = hero();

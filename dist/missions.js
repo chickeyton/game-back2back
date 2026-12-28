@@ -279,7 +279,7 @@ function validDistrict(r,i) {
 // Positions are centers of open cells in the five-tile layout. One survivor is
 // active at a time. A guard belongs only to that survivor, never to a timed wave.
 const rescuePosts = {
-  lin:   [7,6,[], 'I’m Lin, a mechanic. Thanks for stopping. I can fix that rattle in your radio.'],
+  lin:   [8,3,[], 'I’m Lin, a mechanic. Thanks for stopping. I can fix that rattle in your radio.'],
   sana:  [1,6,['quill'], 'I’m Sana, the ward medic. You got me out. Now let me look at that cut.'],
   tess:  [11,3,['skitter'], 'Tess, field medic. Thanks for coming back for me. I saved the last roll of bandages.'],
   moss:  [6,11,['ironback'], 'I’m Moss, the gardener. Mind the seedlings. They’re next spring’s dinner.'],
@@ -349,6 +349,5 @@ function stepMission() {
   run.rescue=null;
   // The recruit is permanent on contact. Only Depot state is journaled.
   save();
-  showRescue(id);
-  return true;
+  return id;
 }

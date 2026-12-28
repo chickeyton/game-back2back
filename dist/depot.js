@@ -117,7 +117,7 @@ function squadUI() {
   return `${squadStrip()}<section class="grid squadGrid">
  <div class="panel rosterPanel"><div class="row"><h2>${squadName()}</h2><span class="chip">${team().length} / ${maxSquad}</span></div>
  <div class="stack rosterList">${roster.map(rosterCard).join('')}</div>
- ${Object.keys(profile.roster).length === 1 ? '<p class="meta">Look for the first survivor to your right at Last Stop.</p>' : ''}
+ ${Object.keys(profile.roster).length === 1 ? '<p class="meta">At Last Stop, head right, then north across the tracks to find the first survivor.</p>' : ''}
  <div class="stack">${member === 0 ? '' : (member < 0 ? '' : btn('lead', 'Make leader')) + btn('toggle', member < 0 ? from ? 'Move from ' + from : 'Add follower' : 'Send to reserve', '', member < 0 && team().length >= maxSquad)}</div></div>
  <div class="panel"><div class="row"><h2>Formation</h2><span class="chip" id="aimLabel"></span></div>
  ${leadershipPanel(team()[0].id, true)}
@@ -288,7 +288,7 @@ function mapsUI() {
           <small class="${crew(id)?'green':''}">${crew(id)?'Rescued':id===next?'On the map':'Next'}</small></div>`).join('')}
       </div>
       ${next ? '<small>Touch the survivor with your controlled squad after clearing any guards.</small>' : ''}
-      <div><small>Mini-boss & boss drops</small><div class="dropList">${map.loot.map(k=>`<span title="${items[k].name}" aria-label="${items[k].name}">${portrait(k)}</span>`).join('')}</div></div>
+      <div><small>Wave mini-boss & final boss drops</small><div class="dropList">${map.loot.map(k=>`<span title="${items[k].name}" aria-label="${items[k].name}">${portrait(k)}</span>`).join('')}</div></div>
       ${btn('depot:squad','Edit formation','subtle')}
     </div></section>`;
 }

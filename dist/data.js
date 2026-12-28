@@ -90,7 +90,7 @@ const passives = {
   lin: ['Tinkerer', 'Pistols fire 25% faster.'],
   unit6: ['Rail shot', 'Rifle rounds pierce one extra enemy.'],
   moss: ['Regrowth', 'Every third melee kill restores 2 squad HP.'],
-  sana: ['First aid', 'Repair kits and Mend restore 25% more HP.'],
+  sana: ['First aid', 'Med kits and Mend restore 25% more HP.'],
   relay: ['Long shot', 'Ranged hits beyond 6 tiles deal 20% more damage.'],
   brick: ['Heavy hands', 'Melee hits push ordinary enemies an extra 0.5 tiles.'],
 };
