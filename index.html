@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#10101e" />
+    <meta name="application-version" content="0.0.1" />
+    <title>Back to Back</title>
+    <link rel="stylesheet" href="game.css?v=0.0.1-github" />
+    <link rel="stylesheet" href="defense.css?v=0.0.1" />
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="field" width="640" height="360" aria-label="Combat arena" hidden></canvas>
+      <div id="screen">
+        <div id="loading" role="status">
+          <h1>Back to Back</h1>
+          <p>Loading game…</p>
+          <a href="">Reload game</a>
+        </div>
+      </div>
+      <div id="notice" role="status"></div>
+    </main>
+    <dialog id="modal"></dialog>
+    <input type="file" accept=".json,application/json" id="importer" hidden />
+    <script src="boot.js?v=0.0.1-github"></script>
+  </body>
+</html>
