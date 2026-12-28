@@ -64,7 +64,7 @@ Spells unlock individually at level 10. See **Field Manual** in the main menu fo
 
 Fork or download the game and open the repository folder in your coding agent. Start with one small change. For example,
 
-> Read [dev_context.txt](dev_context.txt). Give the pump shotgun one extra tile of range. Show me where the value comes from, update the relevant test, and verify the change in the Depot and in a fight. Leave other weapons alone.
+> Read [dev_context.md](dev_context.md). Give the pump shotgun one extra tile of range. Show me where the value comes from, update the relevant test, and verify the change in the Depot and in a fight. Leave other weapons alone.
 
 This repository is shared for playing, learning and making your own forks. Pull requests aren't expected.
 
